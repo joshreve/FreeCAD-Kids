@@ -85,7 +85,10 @@ when a child can use it.
    it to disk so a crash is recoverable. Escape hatch:
    `from freecad.kids.shell import restore_from_disk; restore_from_disk()`
 4. Hide scaffolding by type. It is most of what makes a real file terrifying.
-5. Accessibility floor: targets ≥ 44 px, 125–200% scaling, no colour-only state.
+5. **Never close, reload or replace a document while it has `Touched` objects.**
+   Kids documents are native-only, so 26.3 recomputes them in the background, and
+   `closeDocument` mid-recompute hangs FreeCAD. See `docs/ENVIRONMENT.md`.
+6. Accessibility floor: targets ≥ 44 px, 125–200% scaling, no colour-only state.
 
 ## Tests
 
