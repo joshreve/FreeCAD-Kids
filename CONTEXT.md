@@ -45,6 +45,11 @@ freecad/kids/
   tiers.py      Classifies every object: NATIVE / FOREIGN / SCAFFOLDING.
                 Scaffolding suppression is a hard requirement, not polish.
   shell.py      UI takeover. HIGHEST-RISK FILE IN THE PROJECT.
+  catalog.py    The shelf's shapes. placement.py: resting them on the ground.
+  sizing.py     Resize maths: pull a side by d, the far side moves d. GUI-free.
+  resize.py     The white size handles (Coin drawing + Qt event filter).
+  actionbar.py  The floating Move / Resize / Done bar beside the selection.
+  shelf.py      The Shapes dock.
   commands.py   Thin GUI wrappers. No behaviour.
   init_gui.py   Workbench registration; classname must match package.xml.
 ```
@@ -81,8 +86,10 @@ when a child can use it.
 
 1. Never add a custom document object type.
 2. `freecad/kids/__init__.py` and anything it imports must not touch `FreeCADGui`.
-3. `shell.py` restores from a **snapshot**, never by reconstruction, and persists
-   it to disk so a crash is recoverable. Escape hatch:
+3. `shell.py` restores from a **record of what it hid**, never by
+   reconstruction. The record is kept in user parameters
+   (`BaseApp/Preferences/Mod/Kids/ShellRecord`), not in a file, so a FreeCAD
+   started with `-u` cannot consume the real session's record. Escape hatch:
    `from freecad.kids.shell import restore_from_disk; restore_from_disk()`
 4. Hide scaffolding by type. It is most of what makes a real file terrifying.
 5. **Never close, reload or replace a document while it has `Touched` objects.**
@@ -93,7 +100,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **45 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **90 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -147,7 +154,7 @@ GUI test runs must use `-u`/`-s` scratch configs: FreeCAD writes `user.cfg` even
   places it beside the others; Esc cancels. Armed state shows as a pressed
   tile, an arrow in the label and hint text, never colour alone. It replaces
   the old Kids Shapes toolbar.
-- `Kids_Move` wraps the stock `Std_TransformManip`, per the plan; A2 replaces it.
+- `Kids_Move` wraps the stock `Std_TransformManip`. In A2 the user kept it.
 - Verified in the GUI with a synthetic mouse click on the 3D view, a holed box
   via Solid/Hole and Group (valid `Part::Cut`), Esc, Move, and a clean restore.
 - Contract test: `tests/test_shelf_contract.py` reopens all 8 shapes in an
@@ -155,9 +162,39 @@ GUI test runs must use `-u`/`-s` scratch configs: FreeCAD writes `user.cfg` even
 
 Known follow-ups: the Python console and Report view stay visible in kids mode
 and take a third of the screen (A3's shell work). Placement always lands on the
-ground, even when the click hits an existing shape; dropping onto a surface is
-A2. The plan's open risk still stands: **spike the pivy draggers before
-committing to A2.**
+ground, even when the click hits an existing shape (drop-to-plane, still open).
 
-Next: a throwaway pivy dragger spike, then A2 (gizmos, workplane grid, snap,
-drop-to-plane). Comfort of direct manipulation is the open risk.
+### A2: direct manipulation, first cut built
+
+The dragger risk is settled; see `spikes/README.md`. **Coin `SoDragger`s cannot
+be dragged by hand in 26.3:** the press activates them, but held-button motion
+never reaches them. Self-driven handles work: Coin shapes under an
+`SoAnnotation`, plus a Qt event filter on the GL widget. The user's hands-on
+verdict and decisions (2026-12-13):
+
+- Move and rotate use FreeCAD's **standard transform tool**. Kids only adds a
+  way to show or hide its numbers panel.
+- **Resizing** gets the fresh interface: white handles on the sides.
+- Actions sit **next to the shape**, with a **Done**: `actionbar.py`.
+- Snapping is a **setting** (`BaseApp/Preferences/Mod/Kids/SnapMM`, default
+  1 mm). `ShowNumbers` is remembered too.
+
+Built and verified in the 26.3 GUI with Qt events:
+
+- Select a shape → the bar appears 16 px right of it, offering Move and Resize.
+- Resize: a Box length +6 → 26 mm, with the near side kept; height +4 → 24 mm;
+  one undo step per drag. Snap choice on the bar, live value ("Length 26 mm").
+- Move: the bar switches to Numbers and Done. The Tasks panel stays hidden
+  until Numbers is on. FreeCAD re-shows it about 0.2 s after its tool closes,
+  so the bar keeps hiding it for a second.
+- Deselect → the bar hides. Leaving Kids → the bar is removed.
+
+`tests/test_sizing.py` (44) covers every shelf shape's handles: the far side
+moves exactly the pull, the near side stays, the shape stays on the floor and
+native, snapping, no drift, a minimum size, turned boxes, the pyramid apex, and
+ring validity. Use `optimalBoundingBox()`: the quick `BoundBox` pads curves (a
+25 mm ring reads 27).
+
+Open in A2: the user's hands-on test of the bar and handles; workplane grid;
+drop-to-plane; FreeCAD's transform snapping (0.1 mm default) could follow
+`SnapMM`.

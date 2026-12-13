@@ -39,12 +39,14 @@ class KidsWorkbench(FreeCADGui.Workbench):
         leaves the user's FreeCAD looking broken, so the restore path is
         snapshot-based rather than reconstructed.
         """
-        from freecad.kids import shelf, shell
+        from freecad.kids import actionbar, shelf, shell
         shell.activate()
         shelf.show()  # after the takeover, so it is never recorded as hidden
+        actionbar.start()
 
     def Deactivated(self):
-        from freecad.kids import shelf, shell
+        from freecad.kids import actionbar, shelf, shell
+        actionbar.stop()
         shelf.hide()
         shell.restore()
 

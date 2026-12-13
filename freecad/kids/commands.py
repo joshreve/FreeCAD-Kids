@@ -9,7 +9,7 @@ from freecad.kids import catalog, placement, roles
 ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")
 
 SHAPE_COMMANDS = [shape.command for shape in catalog.SHAPES]
-BUILD_COMMANDS = ["Kids_Move", "Kids_ToggleHole", "Kids_Group", "Kids_Ungroup"]
+BUILD_COMMANDS = ["Kids_Move", "Kids_Resize", "Kids_ToggleHole", "Kids_Group", "Kids_Ungroup"]
 
 
 def add_shape(shape, at=None):
@@ -50,9 +50,10 @@ class _AddShape:
 
 
 class _Move:
-    """FreeCAD's own transform dragger, under a name a child understands.
+    """FreeCAD's own transform tool, under a name a child understands.
 
-    A1 moves shapes with the stock tool; A2 replaces it with kids gizmos.
+    Started through the action bar when it is running, so the bar switches to
+    its Numbers / Done buttons.
     """
 
     def GetResources(self):
@@ -66,7 +67,36 @@ class _Move:
         return len(FreeCADGui.Selection.getSelection()) == 1
 
     def Activated(self):
-        FreeCADGui.runCommand("Std_TransformManip", 0)
+        from freecad.kids import actionbar
+        bar = actionbar.controller()
+        if bar is not None:
+            bar.sync()
+            bar.start_move()
+        else:
+            FreeCADGui.runCommand("Std_TransformManip", 0)
+
+
+class _Resize:
+    """White handles on the selected shape's sides, to pull it bigger or smaller."""
+
+    def GetResources(self):
+        return {
+            "MenuText": "Resize",
+            "ToolTip": "Pull the white handles to make the shape bigger or smaller",
+            "Pixmap": os.path.join(ICONS, "resize.svg"),
+        }
+
+    def IsActive(self):
+        from freecad.kids import actionbar, sizing
+        sel = FreeCADGui.Selection.getSelection()
+        return (actionbar.controller() is not None and len(sel) == 1
+                and sizing.can_resize(sel[0]))
+
+    def Activated(self):
+        from freecad.kids import actionbar
+        bar = actionbar.controller()
+        bar.sync()
+        bar.start_resize()
 
 
 class _ToggleHole:
@@ -145,6 +175,7 @@ def register():
     for shape in catalog.SHAPES:
         FreeCADGui.addCommand(shape.command, _AddShape(shape))
     FreeCADGui.addCommand("Kids_Move", _Move())
+    FreeCADGui.addCommand("Kids_Resize", _Resize())
     FreeCADGui.addCommand("Kids_ToggleHole", _ToggleHole())
     FreeCADGui.addCommand("Kids_Group", _Group())
     FreeCADGui.addCommand("Kids_Ungroup", _Ungroup())

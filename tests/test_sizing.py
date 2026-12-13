@@ -1,0 +1,131 @@
+"""Resizing by pulling a side: the maths behind the resize handles.
+
+Each handle must move the side it sits on by exactly the pull, leave the
+opposite side where it was, keep the shape on the floor, and leave an
+ordinary native primitive behind.
+"""
+import pytest
+
+import FreeCAD
+from freecad.kids import catalog, placement, sizing, tiers
+
+CASES = [(shape, handle) for shape in catalog.SHAPES
+         for handle in sizing.HANDLES[shape.type_id]]
+
+
+def _ids(case):
+    return "%s-%s" % (case[0].key, case[1].key)
+
+
+def _world_span(obj, handle):
+    """Extent of the shape along the handle's world direction.
+
+    Shelf shapes are only ever stood up by 90 degrees, so every handle pulls
+    along a world axis, and a tight bounding box measures it exactly.
+    """
+    d = sizing.axis_direction(obj, handle)
+    box = obj.Shape.optimalBoundingBox()
+    spans = {"x": (box.XMin, box.XMax), "y": (box.YMin, box.YMax), "z": (box.ZMin, box.ZMax)}
+    axis = max("xyz", key=lambda a: abs(getattr(d, a)))
+    assert abs(getattr(d, axis)) == pytest.approx(1.0)
+    low, high = spans[axis]
+    return (low, high) if getattr(d, axis) > 0 else (-high, -low)
+
+
+def test_every_shelf_shape_can_be_resized():
+    for shape in catalog.SHAPES:
+        assert sizing.HANDLES.get(shape.type_id), shape.key
+
+
+@pytest.mark.parametrize("case", CASES, ids=_ids)
+def test_pulling_a_side_moves_only_that_side(doc, case):
+    shape, handle = case
+    obj = placement.create(doc, catalog.BY_KEY[shape.key], at=(0, 0))
+    near0, far0 = _world_span(obj, handle)
+    start = sizing.begin(obj, handle)
+    new = sizing.resize(obj, handle, start, pull=6.0, step=1.0)
+    near1, far1 = _world_span(obj, handle)
+    assert new == pytest.approx(sizing.length(obj, handle), abs=1e-6)
+    assert far1 - near1 == pytest.approx(far0 - near0 + 6.0, abs=0.05)
+    # The near side stays put, unless the floor rule had to lift a round shape.
+    if sizing.axis_direction(obj, handle).z < 0.5:
+        assert near1 == pytest.approx(near0, abs=0.05)
+
+
+@pytest.mark.parametrize("case", CASES, ids=_ids)
+def test_resizing_keeps_the_shape_on_the_floor_and_native(doc, case):
+    shape, handle = case
+    obj = placement.create(doc, catalog.BY_KEY[shape.key], at=(10, 10))
+    start = sizing.begin(obj, handle)
+    sizing.resize(obj, handle, start, pull=7.0)
+    assert obj.Shape.BoundBox.ZMin == pytest.approx(0.0, abs=1e-6)
+    assert obj.TypeId == shape.type_id
+    assert obj.Shape.isValid() and len(obj.Shape.Solids) == 1
+    assert tiers.classify(obj) == tiers.NATIVE
+    assert not hasattr(obj, "Proxy")
+
+
+def test_new_length_snaps_to_the_grid(doc):
+    obj = placement.create(doc, catalog.BY_KEY["Box"], at=(0, 0))
+    handle = sizing.HANDLES["Part::Box"][0]
+    start = sizing.begin(obj, handle)
+    assert sizing.resize(obj, handle, start, pull=4.6, step=1.0) == 25.0
+    assert obj.Length.Value == pytest.approx(25.0)
+    assert sizing.resize(obj, handle, start, pull=4.6, step=2.0) == 24.0
+    assert sizing.resize(obj, handle, start, pull=4.6, step=0) == pytest.approx(24.6)
+
+
+def test_a_drag_measures_from_its_start_and_never_drifts(doc):
+    obj = placement.create(doc, catalog.BY_KEY["Cylinder"], at=(0, 0))
+    handle = sizing.HANDLES["Part::Cylinder"][0]
+    start = sizing.begin(obj, handle)
+    for pull in (1, 3, 8, 2, 5):         # a wobbly drag ending at +5
+        sizing.resize(obj, handle, start, pull=pull)
+    assert obj.Radius.Value == pytest.approx(12.5)
+
+
+def test_shrinking_stops_at_the_minimum_size(doc):
+    obj = placement.create(doc, catalog.BY_KEY["Box"], at=(0, 0))
+    handle = sizing.HANDLES["Part::Box"][2]
+    start = sizing.begin(obj, handle)
+    assert sizing.resize(obj, handle, start, pull=-50) == sizing.MIN_SIZE
+    assert obj.Shape.isValid()
+
+
+def test_a_turned_box_stretches_along_its_own_side(doc):
+    obj = placement.create(doc, catalog.BY_KEY["Box"], at=(0, 0))
+    obj.Placement = FreeCAD.Placement(obj.Placement.Base,
+                                      FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), 30))
+    doc.recompute()
+    handle = sizing.HANDLES["Part::Box"][0]
+    before = sizing.anchor(obj, handle)
+    start = sizing.begin(obj, handle)
+    sizing.resize(obj, handle, start, pull=10)
+    after = sizing.anchor(obj, handle)
+    moved = after - before
+    assert moved.Length == pytest.approx(10.0, abs=1e-6)
+    assert moved.normalize().dot(sizing.axis_direction(obj, handle)) == pytest.approx(1.0)
+
+
+def test_pyramid_keeps_its_apex_centred(doc):
+    obj = placement.create(doc, catalog.BY_KEY["Pyramid"], at=(0, 0))
+    width = sizing.HANDLES["Part::Wedge"][0]
+    start = sizing.begin(obj, width)
+    sizing.resize(obj, width, start, pull=10)
+    box = obj.Shape.BoundBox
+    apex = max(obj.Shape.Vertexes, key=lambda v: v.Point.z).Point
+    assert apex.x == pytest.approx((box.XMin + box.XMax) / 2, abs=1e-6)
+
+
+def test_ring_tube_never_outgrows_the_ring(doc):
+    obj = placement.create(doc, catalog.BY_KEY["Ring"], at=(0, 0))
+    thick = sizing.HANDLES["Part::Torus"][1]
+    start = sizing.begin(obj, thick)
+    sizing.resize(obj, thick, start, pull=40)
+    assert obj.Radius2.Value <= obj.Radius1.Value * 0.9 + 1e-9
+    assert obj.Shape.isValid()
+
+
+def test_shapes_without_handles_are_left_alone(doc):
+    obj = doc.addObject("Part::Feature", "Imported")
+    assert not sizing.can_resize(obj)
