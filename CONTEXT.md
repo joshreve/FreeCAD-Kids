@@ -93,7 +93,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **19 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **45 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -132,5 +132,32 @@ PartDesign round trip, and exit-in-kids → restart-in-PartDesign. Unit tests:
 GUI test runs must use `-u`/`-s` scratch configs: FreeCAD writes `user.cfg` even on
 `os._exit`.
 
-Then A1: shelf dock, click-to-place, then pivy gizmos (A2). Spike the draggers before
-committing to A2 — comfort of direct manipulation is the open risk.
+### A1 status: functionally complete, verified in the 26.3 GUI
+
+- `catalog.py`: the 8 level-2 shapes (Box, Cylinder, Ball, Cone, Ring, Roof,
+  Pyramid, Hexagon), all **native** Part primitives at Tinkercad's 20 mm. Roof
+  and Pyramid are `Part::Wedge`s stood up by a Placement rotation. `Part::Tube`
+  is excluded because it is a Python feature. `tiers.PRIMITIVES` derives from
+  the catalog.
+- `placement.py`: rests a shape on the ground (lowest point z = 0), centred on
+  the click and snapped to 1 mm, or in the next free spot along +X. Also has
+  the ray-to-ground maths. GUI-free.
+- `shelf.py`: a right-hand dock of 96 px tiles. One click arms a tile, then a
+  click on the ground places the shape; clicking the armed tile again (or Enter)
+  places it beside the others; Esc cancels. Armed state shows as a pressed
+  tile, an arrow in the label and hint text, never colour alone. It replaces
+  the old Kids Shapes toolbar.
+- `Kids_Move` wraps the stock `Std_TransformManip`, per the plan; A2 replaces it.
+- Verified in the GUI with a synthetic mouse click on the 3D view, a holed box
+  via Solid/Hole and Group (valid `Part::Cut`), Esc, Move, and a clean restore.
+- Contract test: `tests/test_shelf_contract.py` reopens all 8 shapes in an
+  addon-free FreeCAD as native, `Up-to-date` and still parametric.
+
+Known follow-ups: the Python console and Report view stay visible in kids mode
+and take a third of the screen (A3's shell work). Placement always lands on the
+ground, even when the click hits an existing shape; dropping onto a surface is
+A2. The plan's open risk still stands: **spike the pivy draggers before
+committing to A2.**
+
+Next: a throwaway pivy dragger spike, then A2 (gizmos, workplane grid, snap,
+drop-to-plane). Comfort of direct manipulation is the open risk.

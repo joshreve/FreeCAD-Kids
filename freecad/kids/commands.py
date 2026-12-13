@@ -4,51 +4,69 @@ import os
 import FreeCADGui
 
 import FreeCAD
-from freecad.kids import doc as kdoc
-from freecad.kids import roles
+from freecad.kids import catalog, placement, roles
 
 ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")
 
-#: (command name, label, primitive type, defaults)
-_PRIMITIVES = [
-    ("Kids_Box", "Box", "Part::Box", {"Length": 10, "Width": 10, "Height": 10}),
-    ("Kids_Cylinder", "Cylinder", "Part::Cylinder", {"Radius": 5, "Height": 10}),
-    ("Kids_Sphere", "Ball", "Part::Sphere", {"Radius": 5}),
-    ("Kids_Cone", "Cone", "Part::Cone", {"Radius1": 5, "Radius2": 0, "Height": 10}),
-    ("Kids_Torus", "Ring", "Part::Torus", {"Radius1": 8, "Radius2": 2}),
-]
-
-SHAPE_COMMANDS = [name for name, _, _, _ in _PRIMITIVES]
-BUILD_COMMANDS = ["Kids_ToggleHole", "Kids_Group", "Kids_Ungroup"]
+SHAPE_COMMANDS = [shape.command for shape in catalog.SHAPES]
+BUILD_COMMANDS = ["Kids_Move", "Kids_ToggleHole", "Kids_Group", "Kids_Ungroup"]
 
 
-class _AddPrimitive:
-    def __init__(self, label, type_id, defaults):
-        self.label, self.type_id, self.defaults = label, type_id, defaults
+def add_shape(shape, at=None):
+    """Put a shelf shape into the active document, making one if needed.
+
+    ``at`` is the (x, y) on the ground the child clicked; None places it in the
+    next free spot. One undo step. The new shape is left selected.
+    """
+    document = FreeCAD.ActiveDocument or FreeCAD.newDocument()
+    document.openTransaction("Add %s" % shape.label)
+    try:
+        obj = placement.create(document, shape, at=at)
+    finally:
+        document.commitTransaction()
+    FreeCADGui.Selection.clearSelection()
+    FreeCADGui.Selection.addSelection(obj)
+    return obj
+
+
+class _AddShape:
+    """Menu command for one shelf shape. Always places in the next free spot."""
+
+    def __init__(self, shape):
+        self.shape = shape
 
     def GetResources(self):
         return {
-            "MenuText": self.label,
-            "ToolTip": "Add a %s" % self.label.lower(),
-            "Pixmap": os.path.join(ICONS, "%s.svg" % self.label.lower()),
+            "MenuText": self.shape.label,
+            "ToolTip": self.shape.tip,
+            "Pixmap": os.path.join(ICONS, self.shape.icon),
         }
 
     def IsActive(self):
-        return FreeCAD.ActiveDocument is not None
+        return True
 
     def Activated(self):
-        document = FreeCAD.ActiveDocument
-        document.openTransaction("Add %s" % self.label)
-        obj = document.addObject(self.type_id, self.label)
-        for key, value in self.defaults.items():
-            setattr(obj, key, value)
-        roles.ensure_role(obj, roles.SOLID)
-        if kdoc.level_of(document) is None:
-            kdoc.set_level(document, kdoc.DEFAULT_LEVEL)
-        document.recompute()
-        document.commitTransaction()
-        FreeCADGui.Selection.clearSelection()
-        FreeCADGui.Selection.addSelection(obj)
+        add_shape(self.shape)
+
+
+class _Move:
+    """FreeCAD's own transform dragger, under a name a child understands.
+
+    A1 moves shapes with the stock tool; A2 replaces it with kids gizmos.
+    """
+
+    def GetResources(self):
+        return {
+            "MenuText": "Move",
+            "ToolTip": "Move or turn the selected shape",
+            "Pixmap": os.path.join(ICONS, "move.svg"),
+        }
+
+    def IsActive(self):
+        return len(FreeCADGui.Selection.getSelection()) == 1
+
+    def Activated(self):
+        FreeCADGui.runCommand("Std_TransformManip", 0)
 
 
 class _ToggleHole:
@@ -124,8 +142,9 @@ def roles_group_types():
 
 def register():
     """Idempotent: FreeCAD calls Initialize once, but reloads happen in dev."""
-    for name, label, type_id, defaults in _PRIMITIVES:
-        FreeCADGui.addCommand(name, _AddPrimitive(label, type_id, defaults))
+    for shape in catalog.SHAPES:
+        FreeCADGui.addCommand(shape.command, _AddShape(shape))
+    FreeCADGui.addCommand("Kids_Move", _Move())
     FreeCADGui.addCommand("Kids_ToggleHole", _ToggleHole())
     FreeCADGui.addCommand("Kids_Group", _Group())
     FreeCADGui.addCommand("Kids_Ungroup", _Ungroup())

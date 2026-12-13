@@ -122,7 +122,7 @@ def leave_kids_for(fc, workbench_bars):
 def test_kids_mode_shows_only_kids_toolbars_and_kept_docks(fc):
     enter_kids(fc)
     assert fc.visible_bars() == sorted(KIDS)
-    assert fc.visible_docks() == sorted(shell.KEEP_DOCKS)
+    assert fc.visible_docks() == sorted(shell.KEEP_DOCKS & set(DOCKS))
 
 
 def test_leaving_kids_restores_the_window_exactly(fc):

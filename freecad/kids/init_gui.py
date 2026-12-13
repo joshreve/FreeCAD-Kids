@@ -28,8 +28,7 @@ class KidsWorkbench(FreeCADGui.Workbench):
         from freecad.kids import commands
         from freecad.kids.shell import KIDS_TOOLBARS
         commands.register()
-        shapes, build = KIDS_TOOLBARS
-        self.appendToolbar(shapes, commands.SHAPE_COMMANDS)
+        (build,) = KIDS_TOOLBARS
         self.appendToolbar(build, commands.BUILD_COMMANDS)
         self.appendMenu("Kids", commands.SHAPE_COMMANDS + commands.BUILD_COMMANDS)
 
@@ -40,11 +39,13 @@ class KidsWorkbench(FreeCADGui.Workbench):
         leaves the user's FreeCAD looking broken, so the restore path is
         snapshot-based rather than reconstructed.
         """
-        from freecad.kids import shell
+        from freecad.kids import shelf, shell
         shell.activate()
+        shelf.show()  # after the takeover, so it is never recorded as hidden
 
     def Deactivated(self):
-        from freecad.kids import shell
+        from freecad.kids import shelf, shell
+        shelf.hide()
         shell.restore()
 
     def GetClassName(self):

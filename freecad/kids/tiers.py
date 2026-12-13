@@ -10,19 +10,14 @@ Suppressing SCAFFOLDING is a hard requirement, not polish: one PartDesign body
 drags in nine origin and datum objects, and that is most of what makes a real
 file look terrifying to a child.
 """
+from freecad.kids.catalog import TYPE_IDS as _SHELF_TYPES
 
 NATIVE = "native"
 FOREIGN = "foreign"
 SCAFFOLDING = "scaffolding"
 
-#: Primitives kids mode authors directly.
-PRIMITIVES = (
-    "Part::Box",
-    "Part::Cylinder",
-    "Part::Sphere",
-    "Part::Cone",
-    "Part::Torus",
-)
+#: Primitives kids mode authors directly: whatever a shelf can create.
+PRIMITIVES = _SHELF_TYPES
 
 #: Boolean containers kids mode compiles groups into.
 GROUPS = (

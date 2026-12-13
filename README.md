@@ -44,8 +44,9 @@ ceiling, so a teacher can pin a class to one level without touching files.
 
 ## Status
 
-Early. Level 2 is in progress; the interchangeability contract is implemented and
-under test.
+Early. Level 2 (Shapes) works end to end: a shelf of eight shapes, click to place
+on the ground, solid or hole, group into real booleans, and move. The
+interchangeability contract is implemented and under test.
 
 ## Development
 

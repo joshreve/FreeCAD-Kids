@@ -48,11 +48,15 @@ _PARAM_GROUPS = {
     "docks": "User parameter:BaseApp/MainWindow/DockWindows",
 }
 
-#: Toolbars the Kids workbench creates. Never hidden by the takeover.
-KIDS_TOOLBARS = ("Kids Shapes", "Kids Build")
+#: Toolbars the Kids workbench creates. Never hidden by the takeover. Shapes
+#: live on the shelf, so only the build actions need a toolbar.
+KIDS_TOOLBARS = ("Kids Build",)
+
+#: objectName of the shelf dock (freecad.kids.shelf).
+SHELF_DOCK = "Kids shelf"
 
 #: Docks kept visible in kids mode, by objectName.
-KEEP_DOCKS = frozenset({"Python console", "Report view"})
+KEEP_DOCKS = frozenset({"Python console", "Report view", SHELF_DOCK})
 
 #: What activate() hid and restore() must bring back. None when not in kids mode.
 _hidden = None
