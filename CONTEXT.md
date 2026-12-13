@@ -103,5 +103,22 @@ classes cannot satisfy an import a stranger's FreeCAD could not.
 
 ## Next
 
-The 26.3 gate is cleared. A1: shelf dock, click-to-place, then pivy gizmos (A2). Spike the draggers before
+The 26.3 gate is cleared. Both repos are junctioned into
+`%APPDATA%\FreeCAD\v26-3\Mod` (junctions, so no elevation needed). Both
+workbenches register and activate on 26.3 with no errors in the log.
+
+**First GUI load found two `shell.py` bugs. Fix these before A1:**
+
+1. `activate()` hides every named toolbar, Kids' own included, so a child sees no
+   toolbars. It also hides the docks it meant to keep (Python console, Report
+   view), probably because `_KEEP_DOCKS` matches on titles that don't match 26.3's.
+2. Restore fails. After leaving Kids for PartDesign, File, Edit, View, Workbench,
+   Macro, Help and Structure stay hidden and the Kids toolbars stay visible. The
+   snapshot is taken in `Activated()`, after FreeCAD has already swapped in Kids'
+   toolbars, so it records the wrong "before".
+
+GUI test runs must use `-u`/`-s` scratch configs: FreeCAD writes `user.cfg` even on
+`os._exit`.
+
+Then A1: shelf dock, click-to-place, then pivy gizmos (A2). Spike the draggers before
 committing to A2 — comfort of direct manipulation is the open risk.
