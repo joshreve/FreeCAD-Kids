@@ -14,9 +14,10 @@ design:
 
 ## Verified facts — do not re-derive
 
-Probed on FreeCAD 1.1.1 (build `0108fd4b4`, 2026-04-14), Python 3.11.14,
-PySide6 6.8.3. Re-run `tools/probe_env.py` on each release; it self-checks against
-this baseline.
+Probed on FreeCAD 1.1.1 (build `0108fd4b4`, 2026-04-14), then **re-verified on
+26.3.0** (build 20261203, Python 3.13.18, PySide6 6.11.3, OCCT 8.0.2) with no gate
+changes: see `docs/ENVIRONMENT.md`. 26.3 is installed at `E:\Program Files\FreeCAD 26.3`.
+Re-run `tools/probe_env.py` on each release; it self-checks against the 26.3 baseline.
 
 | Finding | Result |
 |---|---|
@@ -88,7 +89,8 @@ when a child can use it.
 
 ## Tests
 
-`.venv/Scripts/python -m pytest tests -q` — **8 passing.** The two
+`.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **8 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -98,5 +100,5 @@ classes cannot satisfy an import a stranger's FreeCAD could not.
 
 ## Next
 
-A1: shelf dock, click-to-place, then pivy gizmos (A2). Spike the draggers before
+The 26.3 gate is cleared. A1: shelf dock, click-to-place, then pivy gizmos (A2). Spike the draggers before
 committing to A2 — comfort of direct manipulation is the open risk.
