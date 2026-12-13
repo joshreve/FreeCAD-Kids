@@ -3,74 +3,112 @@
 Throwaway experiments that answer one question each. Nothing here is imported
 by the addon.
 
-## `dragger_spike.FCMacro`: are pivy draggers comfortable enough for A2?
+## The question: can a child drag handles on a shape in A2?
 
 Plan risk: *"pivy draggers too coarse for comfortable direct manipulation"*.
-The fallback, if they are, is the stock transform plus numeric entry.
+The fallback, if handles cannot work, is the stock transform plus numeric entry.
 
-The macro attaches four Tinkercad-style handles to the selected shape and
-drives its ordinary parameters live:
+Both spikes attach four Tinkercad-style handles to the selected shape and
+drive its ordinary parameters live:
 
-| Handle | Dragger | Drives | Snap |
-|---|---|---|---|
-| MOVE | `SoTranslate2Dragger`, flat on the ground beside the shape | `Placement.Base` x, y | 1 mm |
-| HEIGHT | `SoTranslate1Dragger`, arrow up from the top face | `Height` | 1 mm |
-| SIZE | `SoScale2Dragger` at the base | `Length` / `Width` (or `Radius`) | 1 mm |
-| TURN | `SoRotateDiscDragger`, disc on the ground | rotation about vertical, around the centre | 15° |
+| Handle | Drives | Snap |
+|---|---|---|
+| MOVE | `Placement.Base` x, y | 1 mm (Shift: 5 mm in v2) |
+| HEIGHT | `Height` | 1 mm |
+| SIZE | `Length` / `Width` (or `Radius`) | 1 mm |
+| TURN | rotation about vertical, around the centre | 15° |
 
-### Established automatically (FreeCAD 26.3, 2026-12-12)
+## v1 `dragger_spike.FCMacro`: Coin draggers. Verdict: unusable in 26.3
 
-- All four draggers build, render and sit on the right anchors. A
-  `SoDepthBuffer` with `test = False` draws them over the shape, so none hide
-  inside it.
-- **Callbacks work with snapping.** SIZE ×1.27 × 1.5 gives 25 × 30 mm, and TURN
-  37° snaps to 30°. Use `addValueChangedCallback`: motion callbacks do not fire
-  for field changes. pivy passes `(userdata, dragger)`, so use
-  `lambda *_args, n=name: ...`.
-- **Live updates are cheap.** A recompute per drag step takes about 1.5 ms for a
-  primitive, far below a frame.
-- **The shape stays native.** After every manipulation it is still a valid
-  `Part::Box` with ordinary parameters and Placement.
-- **Insert the gizmo as the scene graph's first child.** Coin stops at the first
-  node that handles an event, and FreeCAD's selection node otherwise takes a
-  press as "clicked on nothing".
-- **Handles are world-sized,** so their screen size follows the zoom: about
-  300 px across at fit-all on a 20 mm box, tiny when zoomed far out. Production
-  needs a camera sensor to keep them a constant pixel size, ≥ 44 px.
-- `getCameraNode()` needs `from pivy import coin` first, or it raises "No SWIG
-  wrapped library loaded".
+Uses `SoTranslate2Dragger`, `SoTranslate1Dragger`, `SoScale2Dragger` and
+`SoRotateDiscDragger`.
 
-### Not established: real dragging
+Hands-on result (2026-12-13): **the handles cannot be grabbed by hand.** Also,
+the height arrow rendered behind the box.
 
-Synthetic Qt mouse drags did not reach the draggers, and they did not reach
-FreeCAD's own `Std_TransformManip` dragger either. So that is a limit of
-synthetic input (Coin saw the press but no moves), not evidence against the
-draggers. A press at the MOVE handle's exact centre also picks nothing: grab
-its arrows.
+Why, from probes on 26.3:
 
-**This needs a person.** It is also the spike's real question: how it *feels*.
+- **A real press does reach the dragger.** Coin picks it and `isActive` becomes
+  true. But a Coin dragger only starts (fires its start callbacks and moves)
+  after the mouse has moved about 8 px, and **while the button is held the
+  drag motion never reaches it**. This happened under every navigation style,
+  and with `setRedirectToSceneGraph(True)`. Moves without a button held do reach
+  the scene. FreeCAD's navigation code (main branch) offers held-button motion to
+  the scene graph. In 26.3 it still does not arrive at a grabbing dragger. That
+  is the root cause, not a limit of synthetic input, as first assumed.
+- **Fed straight into Coin** (an `SoHandleEventAction` per event), the same
+  draggers drag fine. So the draggers and callbacks work; FreeCAD's event
+  hand-off is what fails.
+- **Drawing order.** As the first child of the scene graph, so that events reach
+  them first, the handles also *draw* first, and the shape paints over them.
+  `SoDepthBuffer.test = False` does not help with that. `SoAnnotation` (draws
+  last) does.
+- **Clicks go to the nearest thing under the cursor.** A handle drawn on top of
+  the shape but behind it in depth cannot be grabbed there: the click selects
+  the shape's edge. So handles must stay clear of the shape on screen.
+- What still holds: callbacks with snapping work; a live recompute per step is
+  about 1.5 ms; the shape stays a valid native `Part::Box`.
+
+## v2 `handles_spike.FCMacro`: self-driven handles. Verdict: works (automated); feel unconfirmed
+
+No Coin draggers. Instead:
+
+- **Handles are plain Coin shapes under an `SoAnnotation`:** drawn last, so
+  they are always on top. Blue disc = MOVE, green arrow = HEIGHT, orange cube =
+  SIZE, purple ring = TURN.
+- **A Qt event filter on the 3D view's GL widget** catches press, move and
+  release over a handle and consumes them, so navigation and selection never
+  see a handle drag. Presses elsewhere pass through untouched.
+- **Hit test in screen pixels:** a press within 1.25 × the handle radius of
+  its centre grabs it. The handles sit clear of the shape and are held at a
+  fixed on-screen size (60 px across), whatever the zoom.
+- **The cursor is mapped to the ground plane** with the shelf's ray maths
+  (`placement.ray_to_ground`). For HEIGHT it is mapped to the nearest point
+  on the vertical line through the shape.
+- **One drag is one undo step** (a document transaction). Esc during a drag
+  cancels it.
+
+Established automatically (26.3, Qt mouse events through the filter,
+Blender navigation):
+
+- Hover highlights each of the four handles.
+- MOVE +10 mm → exactly +10 mm.
+- HEIGHT +7 → 27 mm.
+- SIZE with Shift snaps to 25 × 25 mm.
+- A 40° sweep on TURN gives 45° (15° snap).
+- Camera unchanged; selection kept.
+- Four drags → four undo steps named "Kids handle: …"; one undo reverts the turn.
+- A press on empty space is not consumed.
+- The shape stays a valid `Part::Box`.
+- Recompute is at most 2.4 ms per step.
+- After zooming out the handles stay roughly fixed in size (24 px radius
+  against 30 targeted; the scale is taken at the shape's mid-height).
+
+Known spike limits:
+
+- Handles rescale on hover and wheel, not on every camera change (orbit).
+- SIZE grows from the far corner only.
+- TURN uses a ring of balls in place of a torus.
+- Wedge and Prism shapes get MOVE, HEIGHT and TURN but not a meaningful SIZE.
 
 ### Try it
 
-1. Start FreeCAD 26.3 normally, switch to the **Kids** workbench, and place a
-   Box or Cylinder from the shelf.
-2. Click the shape to select it.
-3. In the Python console (it stays visible in kids mode), paste:
+1. Start FreeCAD 26.3 normally, switch to **Kids**, place a Box from the shelf
+   and click it.
+2. In the Python console paste:
 
    ```python
-   exec(open(r"E:\Users\jashreve\git\freecad-kids\spikes\dragger_spike.FCMacro", encoding="utf-8").read())
+   exec(open(r"E:\Users\jashreve\git\freecad-kids\spikes\handles_spike.FCMacro", encoding="utf-8").read())
    ```
 
-4. Drag each handle. The live number shows in the status bar, bottom left.
-   Paste the same line again to remove the handles.
+3. Drag the handles. The live number shows in the status bar, bottom left.
+   Paste the line again to remove them.
 
-Questions to answer:
+Questions:
 
-- Does each handle grab on the first try, or does the view rotate or select
-  instead? Note which navigation style is set (bottom right, e.g. "Blender").
-- Is the motion predictable: does the shape follow the cursor 1:1?
-- Is 1 mm snapping too fine for a child? Would 5 mm feel better?
-- Are the handles big enough at a normal zoom, and too big when zoomed in?
-- Does anything feel broken afterwards: undo, selection, the next click?
-
-Undo is not wired in the spike: each drag is not yet one transaction.
+- Does each handle grab on the first try?
+- Does the shape follow the cursor?
+- 1 mm snapping or 5 mm (hold Shift to feel 5 mm)?
+- Are the handles a comfortable size, and are any hard to find?
+- Does anything feel broken afterwards: undo (Ctrl+Z), selection, orbiting
+  with the middle button?

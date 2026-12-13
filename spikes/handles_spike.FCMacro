@@ -1,0 +1,344 @@
+"""THROWAWAY SPIKE v2: self-driven handles for A2 direct manipulation.
+
+v1 (dragger_spike.FCMacro) used Coin's SoDraggers. In 26.3 a real press
+activates the dragger, but the drag motion never reaches it, so nothing can
+be grabbed by hand (see spikes/README.md). This version does not rely on
+Coin's event hand-off at all:
+
+  - the handles are plain Coin shapes under an SoAnnotation (drawn last, on top)
+  - a Qt event filter on the 3D view's GL widget catches press / move / release
+    over a handle and consumes them, so navigation never sees a handle drag
+  - the cursor is mapped to the ground plane (or to a vertical line for HEIGHT)
+    with the same ray maths the shelf uses to place shapes
+  - every handle keeps a fixed size on screen (TARGET_PX), whatever the zoom
+
+Handles: MOVE (blue disc), HEIGHT (green arrow on top), SIZE (orange cube),
+TURN (purple ring). Snap 1 mm / 15 degrees, Shift = 5 mm. Esc cancels a drag.
+One drag is one undo step.
+
+Try it: select a shape, then paste in the Python console:
+  exec(open(r"E:\\Users\\jashreve\\git\\freecad-kids\\spikes\\handles_spike.FCMacro",
+            encoding="utf-8").read())
+Paste again to remove the handles.
+"""
+import math
+
+import FreeCADGui
+from pivy import coin
+from PySide6 import QtCore, QtOpenGLWidgets
+
+import FreeCAD
+from freecad.kids import placement
+
+GRID = 1.0          # mm
+COARSE = 5.0        # mm, with Shift held
+ANGLE = 15.0        # degrees
+MIN_SIZE = 1.0      # mm
+TARGET_PX = 30      # handle radius on screen, logical px (60 px across)
+GAP_PX = 70         # distance from the shape's edge to a handle, logical px
+
+COLOURS = {"move": (0.2, 0.5, 1.0), "height": (0.2, 0.8, 0.3),
+           "size": (1.0, 0.55, 0.1), "turn": (0.7, 0.3, 0.9)}
+HOT = (1.0, 0.9, 0.2)
+
+
+def _gl_widget():
+    mw = FreeCADGui.getMainWindow()
+    ws = [w for w in mw.findChildren(QtOpenGLWidgets.QOpenGLWidget) if w.isVisible()]
+    return max(ws, key=lambda w: w.width() * w.height()) if ws else None
+
+
+def _snap(value, step):
+    return round(value / step) * step
+
+
+class Handles(QtCore.QObject):
+    def __init__(self, obj):
+        super().__init__()
+        self.obj = obj
+        self.view = FreeCADGui.ActiveDocument.ActiveView
+        self.viewer = self.view.getViewer()
+        self.gl = _gl_widget()
+        self.root = coin.SoAnnotation()
+        self.root.setName("KidsHandlesSpike")
+        self.parts = {}
+        self.drag = None      # dict while a handle is held
+        self.hot = None
+        self.log = []         # (handle, ms) per live update, for the probe
+        for name in ("move", "height", "size", "turn"):
+            self._build(name)
+        self.view.getSceneGraph().addChild(self.root)
+        self.gl.installEventFilter(self)
+        self.refresh()
+
+    # -- drawing --------------------------------------------------------------
+
+    def _build(self, name):
+        sep = coin.SoSeparator()
+        xf = coin.SoTransform()
+        mat = coin.SoMaterial()
+        mat.diffuseColor.setValue(*COLOURS[name])
+        mat.emissiveColor.setValue(*[c * 0.4 for c in COLOURS[name]])
+        sep.addChild(xf)
+        sep.addChild(mat)
+        upright = coin.SoTransform()            # Coin cylinders/cones stand on Y
+        upright.rotation.setValue(coin.SbVec3f(1, 0, 0), math.pi / 2)
+        if name == "move":
+            sep.addChild(upright)
+            disc = coin.SoCylinder()
+            disc.radius, disc.height = 1.0, 0.25
+            sep.addChild(disc)
+        elif name == "height":
+            sep.addChild(upright)
+            stem = coin.SoCylinder()
+            stem.radius, stem.height = 0.25, 1.2
+            sep.addChild(stem)
+            tip = coin.SoTranslation()
+            tip.translation.setValue(0, 1.0, 0)
+            sep.addChild(tip)
+            cone = coin.SoCone()
+            cone.bottomRadius, cone.height = 0.8, 0.9
+            sep.addChild(cone)
+        elif name == "size":
+            cube = coin.SoCube()
+            cube.width = cube.height = cube.depth = 1.4
+            sep.addChild(cube)
+        else:  # turn: a flat ring of small balls, cheap stand-in for a torus
+            for i in range(12):
+                a = i * math.pi / 6
+                t = coin.SoTranslation()
+                t.translation.setValue(math.cos(a) * 0.85, math.sin(a) * 0.85, 0)
+                s = coin.SoSeparator()
+                s.addChild(t)
+                ball = coin.SoSphere()
+                ball.radius = 0.28
+                s.addChild(ball)
+                sep.addChild(s)
+        self.root.addChild(sep)
+        self.parts[name] = {"xf": xf, "mat": mat}
+
+    def _mm_per_px(self, at):
+        """World mm per logical screen px at a point (camera-right direction)."""
+        right = self.view.getCameraOrientation().multVec(FreeCAD.Vector(1, 0, 0))
+        a = self.view.getPointOnViewport(at)
+        b = self.view.getPointOnViewport(at + right)
+        px = math.hypot(b[0] - a[0], b[1] - a[1]) / self.gl.devicePixelRatioF()
+        return 1.0 / px if px > 1e-9 else 1.0
+
+    def anchors(self):
+        box = self.obj.Shape.BoundBox
+        cx, cy = (box.XMin + box.XMax) / 2, (box.YMin + box.YMax) / 2
+        k = self._mm_per_px(FreeCAD.Vector(cx, cy, box.ZMax / 2))
+        gap, r = GAP_PX * k, TARGET_PX * k
+        return {
+            "move": FreeCAD.Vector(box.XMin - gap, cy, 0),
+            "height": FreeCAD.Vector(cx, cy, box.ZMax + gap * 0.6),
+            "size": FreeCAD.Vector(box.XMax + gap * 0.7, box.YMax + gap * 0.7, 0),
+            "turn": FreeCAD.Vector(cx, box.YMax + gap, 0),
+        }, r
+
+    def refresh(self):
+        """Re-anchor and re-scale every handle (after a change or a zoom)."""
+        anchors, r = self.anchors()
+        for name, at in anchors.items():
+            xf = self.parts[name]["xf"]
+            xf.translation.setValue(at.x, at.y, at.z)
+            xf.scaleFactor.setValue(r, r, r)
+            colour = HOT if name in (self.hot, (self.drag or {}).get("name")) else COLOURS[name]
+            self.parts[name]["mat"].diffuseColor.setValue(*colour)
+        self.anchors_now = anchors
+
+    # -- input ----------------------------------------------------------------
+
+    def _coin_pos(self, event):
+        """Qt logical position -> Coin pixel position (y up)."""
+        dpr = self.gl.devicePixelRatioF()
+        h = self.viewer.getSoRenderManager().getViewportRegion().getViewportSizePixels()[1]
+        p = event.position()
+        return (int(p.x() * dpr), int(h - 1 - p.y() * dpr))
+
+    def _handle_at(self, pos):
+        dpr = self.gl.devicePixelRatioF()
+        best, best_d = None, TARGET_PX * dpr * 1.25
+        for name, at in self.anchors_now.items():
+            x, y = self.view.getPointOnViewport(at)
+            d = math.hypot(x - pos[0], y - pos[1])
+            if d < best_d:
+                best, best_d = name, d
+        return best
+
+    def _ray(self, pos):
+        point = self.view.getPoint(*pos)
+        cam = self.view.getCameraNode()
+        if "Perspective" in cam.getTypeId().getName().getString():
+            e = cam.position.getValue()
+            o = FreeCAD.Vector(e[0], e[1], e[2])
+            return o, point - o
+        d = self.view.getViewDirection()
+        return point - d * 1e6, d
+
+    def _ground(self, pos):
+        o, d = self._ray(pos)
+        hit = placement.ray_to_ground((o.x, o.y, o.z), (d.x, d.y, d.z))
+        return None if hit is None else FreeCAD.Vector(hit[0], hit[1], 0)
+
+    def _vertical(self, pos, x, y):
+        """Height on the vertical line through (x, y) closest to the cursor ray."""
+        o, d = self._ray(pos)
+        w0 = FreeCAD.Vector(x, y, 0) - o
+        b, c = d.z, d.dot(d)
+        dd, e = w0.z, d.dot(w0)
+        denom = c - b * b
+        if abs(denom) < 1e-12:
+            return None
+        return (b * e - c * dd) / denom
+
+    def eventFilter(self, watched, event):  # noqa: N802
+        try:
+            t = event.type()
+            if t == QtCore.QEvent.MouseMove:
+                return self._on_move(event)
+            if t == QtCore.QEvent.MouseButtonPress and event.button() == QtCore.Qt.LeftButton:
+                return self._on_press(event)
+            if t == QtCore.QEvent.MouseButtonRelease and event.button() == QtCore.Qt.LeftButton:
+                return self._on_release(event)
+            if t == QtCore.QEvent.KeyPress and event.key() == QtCore.Qt.Key_Escape and self.drag:
+                self._cancel()
+                return True
+            if t == QtCore.QEvent.Wheel:
+                QtCore.QTimer.singleShot(0, self.refresh)   # zoom changes handle size
+        except Exception as exc:  # never let a spike bug eat every click
+            FreeCAD.Console.PrintError("handles spike: %r\n" % (exc,))
+        return False
+
+    def _on_press(self, event):
+        pos = self._coin_pos(event)
+        name = self._handle_at(pos)
+        if name is None:
+            return False
+        o = self.obj
+        self.drag = {"name": name, "placement": FreeCAD.Placement(o.Placement),
+                     "ground": self._ground(pos), "box": o.Shape.BoundBox}
+        for p in ("Length", "Width", "Height", "Radius"):
+            if hasattr(o, p):
+                self.drag[p] = getattr(o, p).Value
+        if name == "height":
+            b = self.drag["box"]
+            self.drag["z0"] = self._vertical(pos, (b.XMin + b.XMax) / 2, (b.YMin + b.YMax) / 2)
+        o.Document.openTransaction("Kids handle: " + name)
+        self.gl.setCursor(QtCore.Qt.ClosedHandCursor)
+        self.refresh()
+        return True
+
+    def _on_move(self, event):
+        pos = self._coin_pos(event)
+        if not self.drag:
+            hot = self._handle_at(pos)
+            if hot != self.hot:
+                self.hot = hot
+                self.gl.setCursor(QtCore.Qt.OpenHandCursor if hot else QtCore.Qt.ArrowCursor)
+            self.refresh()
+            return False
+        step = COARSE if event.modifiers() & QtCore.Qt.ShiftModifier else GRID
+        self._apply(pos, step)
+        return True
+
+    def _on_release(self, event):
+        if not self.drag:
+            return False
+        self.obj.Document.commitTransaction()
+        self.drag = None
+        self.gl.setCursor(QtCore.Qt.OpenHandCursor)
+        self.refresh()
+        return True
+
+    def _cancel(self):
+        self.obj.Document.abortTransaction()
+        self.obj.Document.recompute()
+        self.drag = None
+        self.refresh()
+        FreeCADGui.getMainWindow().statusBar().showMessage("Cancelled")
+
+    # -- editing --------------------------------------------------------------
+
+    def _apply(self, pos, step):
+        import time
+        d, o = self.drag, self.obj
+        name, note = d["name"], ""
+        g = self._ground(pos)
+        if name == "move" and g is not None and d["ground"] is not None:
+            delta = g - d["ground"]
+            p = FreeCAD.Placement(d["placement"])
+            p.Base = p.Base + FreeCAD.Vector(_snap(delta.x, step), _snap(delta.y, step), 0)
+            o.Placement = p
+            note = "Move  x %+.0f mm  y %+.0f mm" % (_snap(delta.x, step), _snap(delta.y, step))
+        elif name == "height" and "Height" in d:
+            b = d["box"]
+            z = self._vertical(pos, (b.XMin + b.XMax) / 2, (b.YMin + b.YMax) / 2)
+            if z is not None and d["z0"] is not None:
+                o.Height = max(MIN_SIZE, _snap(d["Height"] + z - d["z0"], step))
+                note = "Height  %.0f mm" % o.Height.Value
+        elif name == "size" and g is not None and d["ground"] is not None:
+            # Work in the shape's own axes, so a turned box still stretches along its sides.
+            inv = d["placement"].Rotation.inverted()
+            local = inv.multVec(g - d["ground"])
+            if "Length" in d:
+                o.Length = max(MIN_SIZE, _snap(d["Length"] + local.x, step))
+                o.Width = max(MIN_SIZE, _snap(d["Width"] + local.y, step))
+                note = "Size  %.0f x %.0f mm" % (o.Length.Value, o.Width.Value)
+            elif "Radius" in d:
+                o.Radius = max(MIN_SIZE / 2, _snap(d["Radius"] + local.x / 2, step / 2))
+                note = "Width  %.0f mm" % (2 * o.Radius.Value)
+            else:
+                note = "Size: not for this shape"
+        elif name == "turn" and g is not None and d["ground"] is not None:
+            b = d["box"]
+            c = FreeCAD.Vector((b.XMin + b.XMax) / 2, (b.YMin + b.YMax) / 2, 0)
+            a0 = math.atan2(d["ground"].y - c.y, d["ground"].x - c.x)
+            a1 = math.atan2(g.y - c.y, g.x - c.x)
+            deg = _snap(math.degrees(a1 - a0), ANGLE)
+            deg = (deg + 180) % 360 - 180
+            spin = FreeCAD.Placement(c, FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), deg))
+            o.Placement = spin.multiply(FreeCAD.Placement(-c, FreeCAD.Rotation())).multiply(
+                d["placement"])
+            note = "Turn  %+.0f°" % deg
+        t0 = time.perf_counter()
+        o.Document.recompute()
+        self.log.append((name, (time.perf_counter() - t0) * 1000))
+        if name != "turn":    # keep the ring still while turning, or the angle jumps
+            self.refresh()
+        FreeCADGui.getMainWindow().statusBar().showMessage(note)
+
+    def remove(self):
+        try:
+            self.gl.removeEventFilter(self)
+            self.gl.unsetCursor()
+        except RuntimeError:
+            pass
+        try:
+            self.view.getSceneGraph().removeChild(self.root)
+        except RuntimeError:  # the view was closed meanwhile
+            return False
+        return True
+
+
+def toggle():
+    old = getattr(FreeCAD, "_kids_handles_spike", None)
+    if old is not None:
+        FreeCAD._kids_handles_spike = None
+        if old.remove():
+            return None
+    sel = FreeCADGui.Selection.getSelection()
+    obj = sel[0] if sel else None
+    if obj is None:
+        doc = FreeCAD.ActiveDocument or FreeCAD.newDocument()
+        obj = doc.addObject("Part::Box", "Box")
+        obj.Length = obj.Width = obj.Height = 20
+        doc.recompute()
+    h = Handles(obj)
+    FreeCAD._kids_handles_spike = h
+    return h
+
+
+if __name__ == "__main__":
+    toggle()

@@ -38,7 +38,9 @@ class Gizmo:
     def __init__(self, obj):
         self.obj = obj
         self.view = FreeCADGui.ActiveDocument.ActiveView
-        self.root = coin.SoSeparator()
+        # SoAnnotation: still first for events (see below), but Coin draws it
+        # after everything else, so the shape can never paint over a handle.
+        self.root = coin.SoAnnotation()
         self.root.setName("KidsDraggerSpike")
         self.timings = []     # ms per live update
         self.updates = 0
@@ -84,12 +86,17 @@ class Gizmo:
         h["size"] = size
 
     def _anchors(self):
+        # Clicks go to the NEAREST thing under the cursor, so a handle that
+        # overlaps the shape on screen cannot be grabbed there even though it
+        # is drawn on top. Keep every handle well clear of the shape.
         box, size, centre = self._frame()
+        clear = size * 2.6
         return {
-            "move": FreeCAD.Vector(box.XMin - size * 1.6, centre.y, 0),
-            "height": FreeCAD.Vector(centre.x, centre.y, box.ZMax),
-            "size": FreeCAD.Vector(box.XMax + size * 1.6, centre.y, 0),
-            "turn": FreeCAD.Vector(centre.x, box.YMax + size * 1.6, 0),
+            "move": FreeCAD.Vector(box.XMin - clear, centre.y, 0),
+            # the 1D dragger's arrow is double-ended: lift it wholly above the top
+            "height": FreeCAD.Vector(centre.x, centre.y, box.ZMax + size * 1.4),
+            "size": FreeCAD.Vector(box.XMax + clear, centre.y, 0),
+            "turn": FreeCAD.Vector(centre.x, box.YMax + clear, 0),
         }
 
     def _build(self):
