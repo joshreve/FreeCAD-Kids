@@ -52,6 +52,15 @@ if FREECAD_BIN:
     # 3.8 that needs an explicit grant on Windows.
     if hasattr(os, "add_dll_directory") and os.path.isdir(FREECAD_BIN):
         os.add_dll_directory(FREECAD_BIN)
+    # FreeCAD.exe finds its Qt plugins through its own qt.conf, which a bare
+    # interpreter does not read. Without this, QApplication hangs (native
+    # platform) or exits silently (offscreen).
+    _plugins = os.path.join(os.path.dirname(FREECAD_BIN), "lib", "qt6", "plugins")
+    if os.path.isdir(_plugins):
+        os.environ.setdefault("QT_PLUGIN_PATH", _plugins)
+
+# No window ever opens during tests.
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 freecad = pytest.importorskip("FreeCAD", reason="FreeCAD not importable")
 

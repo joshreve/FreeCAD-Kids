@@ -26,9 +26,11 @@ class KidsWorkbench(FreeCADGui.Workbench):
     def Initialize(self):
         """Build toolbars and menus. Called once, on first activation."""
         from freecad.kids import commands
+        from freecad.kids.shell import KIDS_TOOLBARS
         commands.register()
-        self.appendToolbar("Kids Shapes", commands.SHAPE_COMMANDS)
-        self.appendToolbar("Kids Build", commands.BUILD_COMMANDS)
+        shapes, build = KIDS_TOOLBARS
+        self.appendToolbar(shapes, commands.SHAPE_COMMANDS)
+        self.appendToolbar(build, commands.BUILD_COMMANDS)
         self.appendMenu("Kids", commands.SHAPE_COMMANDS + commands.BUILD_COMMANDS)
 
     def Activated(self):
@@ -49,4 +51,32 @@ class KidsWorkbench(FreeCADGui.Workbench):
         return "Gui::PythonWorkbench"
 
 
+def _recover_after_exit_in_kids_mode():
+    """FreeCAD closed while in kids mode saves the takeover as the user's own
+    toolbar and dock preferences, and its window layout. If the next session
+    starts in any other workbench, nothing would undo that, so undo it here.
+
+    Deferred until the event loop runs: during startup FreeCAD restores the
+    saved window layout *after* activating the first workbench, which would
+    re-hide the docks straight after an earlier repair.
+    """
+    from freecad.kids import shell
+
+    if not shell.has_pending_record():
+        return
+
+    def check():
+        workbench = FreeCADGui.activeWorkbench()
+        if workbench is not None and workbench.name() == "KidsWorkbench":
+            return  # still in kids mode; leaving it restores as usual
+        if shell.restore_from_disk():
+            FreeCAD.Console.PrintMessage(
+                "Kids: restored toolbars and panels left hidden by the last session.\n"
+            )
+
+    from PySide6 import QtCore
+    QtCore.QTimer.singleShot(0, check)
+
+
 FreeCADGui.addWorkbench(KidsWorkbench())
+_recover_after_exit_in_kids_mode()

@@ -93,7 +93,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **8 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **19 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -107,15 +107,27 @@ The 26.3 gate is cleared. Both repos are junctioned into
 `%APPDATA%\FreeCAD\v26-3\Mod` (junctions, so no elevation needed). Both
 workbenches register and activate on 26.3 with no errors in the log.
 
-**First GUI load found two `shell.py` bugs. Fix these before A1:**
+**`shell.py` takeover, fixed and verified in the 26.3 GUI.** The first GUI load
+showed the old snapshot design was wrong. These facts, measured on 26.3, now
+shape it (see its docstring):
 
-1. `activate()` hides every named toolbar, Kids' own included, so a child sees no
-   toolbars. It also hides the docks it meant to keep (Python console, Report
-   view), probably because `_KEEP_DOCKS` matches on titles that don't match 26.3's.
-2. Restore fails. After leaving Kids for PartDesign, File, Edit, View, Workbench,
-   Macro, Help and Structure stay hidden and the Kids toolbars stay visible. The
-   snapshot is taken in `Activated()`, after FreeCAD has already swapped in Kids'
-   toolbars, so it records the wrong "before".
+- `Activated()` runs after the Kids toolbars are shown; `Deactivated()` runs
+  after the *next* workbench's toolbars are shown.
+- A toolbar of an inactive workbench has its toggle action hidden too. That is
+  the "FreeCAD offers this toolbar" signal restore uses.
+- **Leaving a workbench saves toolbar and dock visibility to
+  `BaseApp/MainWindow/{Toolbars,DockWindows}` before `Deactivated()`, then
+  re-applies it.** Left alone, the takeover becomes the user's saved preference:
+  toolbars re-hide, and docks stay hidden on every later start. Closing FreeCAD
+  in kids mode does the same.
+- Dock titles changed case ("Report View"); match docks by `objectName`.
+
+So: record only what was hidden, plus both parameter groups. On restore, write
+the parameters back first, then re-show only toolbars FreeCAD still offers.
+`init_gui` repairs at startup (deferred to the event loop) if the last session
+closed in kids mode. Verified in the GUI: an exact PartDesign → Kids → Blend →
+PartDesign round trip, and exit-in-kids → restart-in-PartDesign. Unit tests:
+`tests/test_shell.py` (11).
 
 GUI test runs must use `-u`/`-s` scratch configs: FreeCAD writes `user.cfg` even on
 `os._exit`.
