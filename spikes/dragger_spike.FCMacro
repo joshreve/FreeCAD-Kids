@@ -1,0 +1,206 @@
+"""THROWAWAY SPIKE: are pivy draggers comfortable enough for A2?
+
+Plan risk: "pivy draggers too coarse for comfortable direct manipulation".
+This attaches four Tinkercad-style handles to the selected shape (or a new
+Box) and drives the shape's ordinary parameters live:
+
+  - MOVE     SoTranslate2Dragger, flat on the ground, beside the shape
+  - HEIGHT   SoTranslate1Dragger, an arrow pointing up from the top face
+  - SIZE     SoScale2Dragger, at the base, stretching length and width
+  - TURN     SoRotateDiscDragger, a disc on the ground, about the vertical
+
+Snapping happens in the dragger callback (1 mm, 15 degrees), and the live
+number shows in the status bar. Handles draw on top of the shape, so they are
+never hidden inside it.
+
+Try it: in FreeCAD 26.3, enter Kids mode, place a Box or Cylinder, select it,
+then Macro > Execute this file. Drag the handles. Run it again to remove them.
+Nothing here is production code; findings go in spikes/README.md.
+"""
+import time
+
+import FreeCADGui
+from pivy import coin
+
+import FreeCAD
+
+GRID = 1.0       # mm
+ANGLE = 15.0     # degrees
+MIN_SIZE = 1.0   # mm
+HANDLE = 0.35    # handle scale as a fraction of the shape's footprint
+
+
+def snap(value, step):
+    return round(value / step) * step
+
+
+class Gizmo:
+    def __init__(self, obj):
+        self.obj = obj
+        self.view = FreeCADGui.ActiveDocument.ActiveView
+        self.root = coin.SoSeparator()
+        self.root.setName("KidsDraggerSpike")
+        self.timings = []     # ms per live update
+        self.updates = 0
+        self.active = None    # which handle is being dragged
+        self.start = None     # parameter values when the drag began
+        self._syncing = False
+        self.handles = {}
+        self._build()
+        # First child: Coin stops at the first node that handles an event, and
+        # FreeCAD's selection node otherwise eats the press as "clicked nothing".
+        self.view.getSceneGraph().insertChild(self.root, 0)
+
+    # -- geometry -------------------------------------------------------------
+
+    def _frame(self):
+        box = self.obj.Shape.BoundBox
+        size = max(box.XLength, box.YLength, 1.0) * HANDLE
+        centre = FreeCAD.Vector((box.XMin + box.XMax) / 2, (box.YMin + box.YMax) / 2, 0)
+        return box, size, centre
+
+    def _slot(self, name, dragger, at, rotation=None):
+        sep = coin.SoSeparator()
+        depth = coin.SoDepthBuffer()
+        depth.test = False          # draw over the shape, never hidden inside it
+        sep.addChild(depth)
+        xf = coin.SoTransform()
+        sep.addChild(xf)
+        sep.addChild(dragger)
+        self.root.addChild(sep)
+        self.handles[name] = {"dragger": dragger, "xf": xf, "rotation": rotation}
+        dragger.addStartCallback(lambda *_args, n=name: self._begin(n))
+        dragger.addValueChangedCallback(lambda *_args, n=name: self._motion(n))
+        dragger.addFinishCallback(lambda *_args, n=name: self._finish(n))
+        self._place(name, at)
+
+    def _place(self, name, at):
+        _, size, _ = self._frame()
+        h = self.handles[name]
+        h["xf"].translation.setValue(at.x, at.y, at.z)
+        h["xf"].scaleFactor.setValue(size, size, size)
+        if h["rotation"] is not None:
+            h["xf"].rotation.setValue(h["rotation"])
+        h["size"] = size
+
+    def _anchors(self):
+        box, size, centre = self._frame()
+        return {
+            "move": FreeCAD.Vector(box.XMin - size * 1.6, centre.y, 0),
+            "height": FreeCAD.Vector(centre.x, centre.y, box.ZMax),
+            "size": FreeCAD.Vector(box.XMax + size * 1.6, centre.y, 0),
+            "turn": FreeCAD.Vector(centre.x, box.YMax + size * 1.6, 0),
+        }
+
+    def _build(self):
+        anchors = self._anchors()
+        up = coin.SbRotation(coin.SbVec3f(0, 1, 0), -1.5708)   # local +X -> world +Z
+        self._slot("move", coin.SoTranslate2Dragger(), anchors["move"])
+        self._slot("height", coin.SoTranslate1Dragger(), anchors["height"], up)
+        self._slot("size", coin.SoScale2Dragger(), anchors["size"])
+        self._slot("turn", coin.SoRotateDiscDragger(), anchors["turn"])
+
+    # -- live editing ----------------------------------------------------------
+
+    def _params(self):
+        o = self.obj
+        out = {"placement": FreeCAD.Placement(o.Placement)}
+        for p in ("Length", "Width", "Height", "Radius"):
+            if hasattr(o, p):
+                out[p] = getattr(o, p).Value
+        return out
+
+    def _begin(self, name):
+        self.active, self.start = name, self._params()
+
+    def _motion(self, name):
+        if self._syncing:
+            return
+        if self.active != name:            # e.g. a field set without a press
+            self._begin(name)
+        d = self.handles[name]["dragger"]
+        s = self.handles[name]["size"]
+        o, st = self.obj, self.start
+        if name == "move":
+            t = d.translation.getValue()
+            dx, dy = snap(t[0] * s, GRID), snap(t[1] * s, GRID)
+            p = FreeCAD.Placement(st["placement"])
+            p.Base = p.Base + FreeCAD.Vector(dx, dy, 0)
+            o.Placement = p
+            note = "Move  x %+.0f mm  y %+.0f mm" % (dx, dy)
+        elif name == "height":
+            dz = snap(d.translation.getValue()[0] * s, GRID)
+            o.Height = max(MIN_SIZE, st["Height"] + dz)
+            note = "Height  %.0f mm" % o.Height.Value
+        elif name == "size":
+            sx, sy, _ = d.scaleFactor.getValue()
+            if "Length" in st:
+                o.Length = max(MIN_SIZE, snap(st["Length"] * sx, GRID))
+                o.Width = max(MIN_SIZE, snap(st["Width"] * sy, GRID))
+                note = "Size  %.0f x %.0f mm" % (o.Length.Value, o.Width.Value)
+            elif "Radius" in st:
+                o.Radius = max(MIN_SIZE / 2, snap(st["Radius"] * max(sx, sy), GRID / 2))
+                note = "Width  %.0f mm" % (2 * o.Radius.Value)
+            else:
+                note = "Size: not for this shape"
+        else:  # turn
+            axis, angle = d.rotation.getValue().getAxisAngle()
+            degrees = snap(angle * 57.29578 * (1 if axis[2] >= 0 else -1), ANGLE)
+            _, _, centre = self._frame_of(st)
+            spin = FreeCAD.Placement(centre, FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), degrees))
+            o.Placement = spin.multiply(FreeCAD.Placement(-centre, FreeCAD.Rotation())).multiply(
+                st["placement"])
+            note = "Turn  %+.0f°" % degrees
+        t0 = time.perf_counter()
+        o.Document.recompute()
+        self.timings.append((time.perf_counter() - t0) * 1000)
+        self.updates += 1
+        FreeCADGui.getMainWindow().statusBar().showMessage(note)
+        self.last_note = note
+
+    def _frame_of(self, start):
+        box = self.obj.Shape.BoundBox
+        return box, None, FreeCAD.Vector((box.XMin + box.XMax) / 2, (box.YMin + box.YMax) / 2, 0)
+
+    def _finish(self, name):
+        """Re-anchor every handle on the new geometry and zero the draggers."""
+        self.active, self.start = None, None
+        self._syncing = True
+        try:
+            for n, h in self.handles.items():
+                d = h["dragger"]
+                if n in ("move", "height"):
+                    d.translation.setValue(0, 0, 0)
+                elif n == "size":
+                    d.scaleFactor.setValue(1, 1, 1)
+                else:
+                    d.rotation.setValue(coin.SbRotation())
+            for n, at in self._anchors().items():
+                self._place(n, at)
+        finally:
+            self._syncing = False
+
+    def remove(self):
+        self.view.getSceneGraph().removeChild(self.root)
+
+
+def toggle():
+    old = getattr(FreeCAD, "_kids_dragger_spike", None)
+    if old is not None:
+        old.remove()
+        FreeCAD._kids_dragger_spike = None
+        return None
+    sel = FreeCADGui.Selection.getSelection()
+    obj = sel[0] if sel else None
+    if obj is None:
+        doc = FreeCAD.ActiveDocument or FreeCAD.newDocument()
+        obj = doc.addObject("Part::Box", "Box")
+        obj.Length = obj.Width = obj.Height = 20
+        doc.recompute()
+    gizmo = Gizmo(obj)
+    FreeCAD._kids_dragger_spike = gizmo
+    return gizmo
+
+
+if __name__ == "__main__":
+    toggle()
