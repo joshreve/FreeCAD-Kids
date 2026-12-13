@@ -181,15 +181,21 @@ class Gizmo:
             self._syncing = False
 
     def remove(self):
-        self.view.getSceneGraph().removeChild(self.root)
+        """Take the handles out of the view. False if the view is already gone."""
+        try:
+            self.view.getSceneGraph().removeChild(self.root)
+        except RuntimeError:  # the 3D view (or its document) was closed meanwhile
+            return False
+        return True
 
 
 def toggle():
     old = getattr(FreeCAD, "_kids_dragger_spike", None)
     if old is not None:
-        old.remove()
         FreeCAD._kids_dragger_spike = None
-        return None
+        if old.remove():
+            return None
+        # The old handles died with their view: fall through and add fresh ones.
     sel = FreeCADGui.Selection.getSelection()
     obj = sel[0] if sel else None
     if obj is None:
