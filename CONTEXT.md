@@ -1,0 +1,102 @@
+# CONTEXT — freecad-kids
+
+Reload context for this repo. Everything here was **verified against an installed
+FreeCAD**, not assumed. Shared plan: `../workspaces/freecad-mods-PLAN.md`.
+
+## The one idea
+
+**Kids mode is an interface, not a file format.** One invariant carries the whole
+design:
+
+> Kids mode emits **only standard FreeCAD object types**. Child-specific state
+> rides along as hidden dynamic properties and `Document.Meta`. No custom object
+> types, ever.
+
+## Verified facts — do not re-derive
+
+Probed on FreeCAD 1.1.1 (build `0108fd4b4`, 2026-04-14), Python 3.11.14,
+PySide6 6.8.3. Re-run `tools/probe_env.py` on each release; it self-checks against
+this baseline.
+
+| Finding | Result |
+|---|---|
+| Dynamic property on `Part::Box`, reopened with **no addon importable** | Survives; still `Part::Box`, `Up-to-date`, fully parametric |
+| `Document.Meta` string dict, same conditions | Survives verbatim |
+| `Part::FeaturePython` + proxy, same conditions | `Proxy` → `None`; shape preserved; **silently frozen, non-parametric, no warning** |
+| Child cuts a hole through a parent's `PartDesign::Pad` | Valid, 1 solid, 8000 → 7598 mm³ |
+| …child then resizes the hole | Recomputes, 6769 mm³, valid |
+| …**parent then changes `Pad.Length` 8 → 20** | Recomputes, 16921 mm³, valid, `Pad` `Up-to-date` |
+| A `PartDesign::Body` drags in | **nine** origin/datum objects + sketch + pad |
+| pivy draggers available | `SoHandleBoxDragger`, `SoScale2Dragger`, `SoRotateDiscDragger`, `SoJackDragger`, `SoDragPointDragger` |
+
+**The `FeaturePython` row is why `KidsShape` was dropped.** It does not break
+loudly — it degrades into a dead lump that still *looks* editable. That is worse
+than failing. An earlier draft of the plan proposed it; the probe killed it.
+
+## Layout
+
+```
+freecad/kids/
+  doc.py        Document.Meta, level resolution, the teacher ceiling.
+                The ONLY module that knows about modes.
+  roles.py      KidsRole {Solid, Hole}; group() compiles to real
+                Part::MultiFuse / Part::Cut trees.
+  tiers.py      Classifies every object: NATIVE / FOREIGN / SCAFFOLDING.
+                Scaffolding suppression is a hard requirement, not polish.
+  shell.py      UI takeover. HIGHEST-RISK FILE IN THE PROJECT.
+  commands.py   Thin GUI wrappers. No behaviour.
+  init_gui.py   Workbench registration; classname must match package.xml.
+```
+
+## Levels
+
+| Level | Mode | Emits | Graduates into | Phase |
+|---|---|---|---|---|
+| 1 | Blocks | `Part::MultiFuse` over boxes on a lattice | Part | A3 |
+| 2 | **Shapes** | Part primitives; booleans | Part | **A1, current** |
+| 3 | Draw & Lift | real `Sketcher::SketchObject` + extrusion | Sketcher | A4 |
+| 4 | Build | `App::Part` + Assembly joints | Assembly | unscheduled |
+
+Each level is anchored to a real workbench so outgrowing it is an upgrade, not a
+dead end. **Not one mode per workbench** — most workbenches have no child
+analogue, several collapse into one concept, and Makers Empire itself consolidated
+from six modules to three.
+
+### Output contract
+
+Standard types make a file *real*; the workbench anchor makes it *idiomatic* —
+the tree a user of that workbench would recognise as hand-made. Two rules:
+
+- **No kid-shaped residue in the tree.** `KidsRole` is hidden (`setEditorMode(…, 2)`),
+  never a visible structural device.
+- **Level 3 emits properly constrained sketches.** A child never sees a
+  constraint, but an underconstrained sketch is exactly what makes a file feel
+  machine-generated to a real Sketcher user.
+
+A level is done when its output is indistinguishable from hand-built work — not
+when a child can use it.
+
+## Rules
+
+1. Never add a custom document object type.
+2. `freecad/kids/__init__.py` and anything it imports must not touch `FreeCADGui`.
+3. `shell.py` restores from a **snapshot**, never by reconstruction, and persists
+   it to disk so a crash is recoverable. Escape hatch:
+   `from freecad.kids.shell import restore_from_disk; restore_from_disk()`
+4. Hide scaffolding by type. It is most of what makes a real file terrifying.
+5. Accessibility floor: targets ≥ 44 px, 125–200% scaling, no colour-only state.
+
+## Tests
+
+`.venv/Scripts/python -m pytest tests -q` — **8 passing.** The two
+interchangeability suites are the contract; they were written before the feature
+code and must stay green.
+
+`tests/conftest.py` needs `os.add_dll_directory(FREECAD_BIN)` on Windows, and
+`run_isolated` runs the reader in a **separate process** so the addon's own
+classes cannot satisfy an import a stranger's FreeCAD could not.
+
+## Next
+
+A1: shelf dock, click-to-place, then pivy gizmos (A2). Spike the draggers before
+committing to A2 — comfort of direct manipulation is the open risk.

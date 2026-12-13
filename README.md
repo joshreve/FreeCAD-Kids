@@ -1,0 +1,73 @@
+# Kids — a children's interface to FreeCAD
+
+A simplified interface in the spirit of [Tinkercad](https://www.tinkercad.com) and
+[Makers Empire](https://www.makersempire.com), built as an ordinary FreeCAD addon.
+
+## The one idea that matters
+
+**Kids mode is an interface, not a file format.** Every document it writes is built
+from standard FreeCAD object types, with child-specific state carried as hidden
+dynamic properties and `Document.Meta`. So:
+
+- a child's file opens in stock FreeCAD on a machine with no addon installed, and
+  is still fully parametric;
+- a parent's PartDesign file opens in kids mode, and the child can cut holes
+  through it;
+- edits flow both ways without either side breaking the other's history.
+
+That last point is tested, not asserted: a child cuts a hole through a parent's
+`Pad`, the child resizes the hole, then the parent changes `Pad.Length`, and both
+histories still recompute valid.
+
+## Levels
+
+Each level is anchored to a real workbench, so outgrowing one is an upgrade rather
+than a dead end — you open *the same file* in the grown-up tool.
+
+| Level | Mode | Emits | Graduates into |
+|---|---|---|---|
+| 1 | Blocks | `Part::MultiFuse` over boxes on a lattice | Part |
+| 2 | Shapes | Part primitives, booleans | Part |
+| 3 | Draw & Lift | `Sketcher::SketchObject` + extrusion | Sketcher |
+| 4 | Build | `App::Part` + Assembly joints | Assembly |
+
+Level 2 ships first. Level is stored per document and capped per user by a
+ceiling, so a teacher can pin a class to one level without touching files.
+
+## What a child sees in someone else's file
+
+| Tier | Examples | Child can |
+|---|---|---|
+| Native | kids-authored shapes | Everything |
+| Foreign solid | PartDesign body, imported STEP | Move, group, boolean — not reshape |
+| Scaffolding | origins, datum planes, body sketches | Nothing; hidden |
+
+## Status
+
+Early. Level 2 is in progress; the interchangeability contract is implemented and
+under test.
+
+## Development
+
+```bash
+python -m venv --system-site-packages .venv   # from FreeCAD's own interpreter
+.venv/Scripts/python -m pip install -e ".[dev]"
+.venv/Scripts/python -m pytest tests -q
+```
+
+Symlink the repo into FreeCAD's `Mod` directory for a live edit loop:
+
+```powershell
+New-Item -ItemType SymbolicLink -Path "$env:APPDATA\FreeCAD\Mod\freecad-kids" `
+  -Target "E:\Users\jashreve\git\freecad-kids"
+```
+
+If the interface ever gets stuck, paste this into the Python console:
+
+```python
+from freecad.kids.shell import restore_from_disk; restore_from_disk()
+```
+
+## License
+
+LGPL-2.1-or-later, matching FreeCAD.

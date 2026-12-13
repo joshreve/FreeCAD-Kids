@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
+  <name>Kids</name>
+  <description>
+    A children's interface to FreeCAD, in the spirit of Tinkercad and Makers
+    Empire. Shapes are solids or holes, grouping is the only boolean, and every
+    file it writes is an ordinary FreeCAD document built from standard objects -
+    so the same file opens in either interface with no conversion.
+  </description>
+  <version>0.1.0</version>
+  <date>2026-12-12</date>
+  <maintainer email="j.a.shreve@gmail.com">Shreve</maintainer>
+  <license file="LICENSE">LGPL-2.1-or-later</license>
+  <url type="repository" branch="main">https://github.com/REPLACE_ME/freecad-kids</url>
+  <url type="readme">https://github.com/REPLACE_ME/freecad-kids/blob/main/README.md</url>
+  <url type="bugtracker">https://github.com/REPLACE_ME/freecad-kids/issues</url>
+  <icon>freecad/kids/resources/icons/kids.svg</icon>
+  <tag>education</tag>
+  <tag>kids</tag>
+  <tag>beginner</tag>
+
+  <content>
+    <workbench>
+      <classname>KidsWorkbench</classname>
+      <subdirectory>./</subdirectory>
+      <icon>freecad/kids/resources/icons/kids.svg</icon>
+      <freecadmin>1.1.0</freecadmin>
+    </workbench>
+  </content>
+</package>
