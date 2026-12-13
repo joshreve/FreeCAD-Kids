@@ -6,8 +6,13 @@ up for that. Three defences:
 
 1. **Record what we hid, never reconstruct.** Restore re-shows exactly the
    toolbars and docks this module hid, and nothing else.
-2. **Persisted record.** It is also written to disk, so a crash or a hard kill
-   mid-session can still be undone on next start.
+2. **Persisted record.** It is also kept in FreeCAD's user parameters
+   (``user.cfg``), so quitting in kids mode can still be undone on next start.
+   Parameters, not a file of our own: FreeCAD writes ``user.cfg`` at exit, the
+   same moment it saves the hidden toolbars, so the record and the damage it
+   undoes always land on disk together (a crash saves neither). And a FreeCAD
+   started with ``-u other.cfg`` gets its own record. A shared file let a test
+   instance consume, and clear, the record of the user's real session.
 3. **An escape hatch that does not need this module to be healthy** - see
    ``restore_from_disk``, callable from the Python console.
 
@@ -39,7 +44,11 @@ import os
 
 import FreeCAD
 
-_STATE_FILE = os.path.join(FreeCAD.getUserAppDataDir(), "kids_shell_state.json")
+#: Where the takeover record lives: a JSON string in user parameters.
+_RECORD_GROUP = "User parameter:BaseApp/Preferences/Mod/Kids"
+_RECORD_KEY = "ShellRecord"
+#: Where versions before 0.1 kept the record. Read once, then removed.
+_LEGACY_FILE = os.path.join(FreeCAD.getUserAppDataDir(), "kids_shell_state.json")
 _FORMAT = 2
 
 #: Where FreeCAD persists toolbar and dock visibility.
@@ -159,23 +168,24 @@ def _show_offered(window):
 
 
 def _write(hidden):
+    FreeCAD.ParamGet(_RECORD_GROUP).SetString(_RECORD_KEY, json.dumps(hidden))
+
+
+def _load_legacy():
     try:
-        with open(_STATE_FILE, "w", encoding="utf-8") as handle:
-            json.dump(hidden, handle, indent=2)
-    except OSError as exc:
-        FreeCAD.Console.PrintWarning(
-            "Kids: could not persist UI state (%s). Use View > Toolbars and "
-            "View > Panels to restore manually if needed.\n" % exc
-        )
+        with open(_LEGACY_FILE, encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return None
 
 
 def _read_disk():
     """The persisted record, or None. Accepts the format-1 full snapshot too."""
+    text = FreeCAD.ParamGet(_RECORD_GROUP).GetString(_RECORD_KEY, "")
     try:
-        with open(_STATE_FILE, encoding="utf-8") as handle:
-            state = json.load(handle)
-    except (OSError, ValueError):
-        return None
+        state = json.loads(text) if text else _load_legacy()
+    except ValueError:
+        state = None
     if not isinstance(state, dict):
         return None
     if state.get("format") == _FORMAT:
@@ -189,16 +199,19 @@ def _read_disk():
 
 
 def _clear_disk():
+    FreeCAD.ParamGet(_RECORD_GROUP).RemString(_RECORD_KEY)
     try:
-        if os.path.exists(_STATE_FILE):
-            os.remove(_STATE_FILE)
+        if os.path.exists(_LEGACY_FILE):
+            os.remove(_LEGACY_FILE)
     except OSError:
         pass
 
 
 def has_pending_record():
-    """True if a takeover record is on disk: kids mode was not exited cleanly."""
-    return os.path.exists(_STATE_FILE)
+    """True if a takeover record is pending: kids mode was not exited cleanly."""
+    if FreeCAD.ParamGet(_RECORD_GROUP).GetString(_RECORD_KEY, ""):
+        return True
+    return os.path.exists(_LEGACY_FILE)
 
 
 def activate():

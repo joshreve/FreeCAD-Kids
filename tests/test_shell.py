@@ -94,10 +94,11 @@ class FakeFreeCAD:
 
 @pytest.fixture
 def fc(tmp_path, monkeypatch):
-    monkeypatch.setattr(shell, "_STATE_FILE", str(tmp_path / "kids_shell_state.json"))
+    monkeypatch.setattr(shell, "_LEGACY_FILE", str(tmp_path / "kids_shell_state.json"))
     monkeypatch.setattr(shell, "_main_window", lambda: fake.window)
     monkeypatch.setattr(shell, "_hidden", None)
     root = "User parameter:BaseApp/Preferences/Mod/KidsShellTest"
+    monkeypatch.setattr(shell, "_RECORD_GROUP", root)
     monkeypatch.setattr(shell, "_PARAM_GROUPS", {
         "toolbars": root + "/Toolbars", "docks": root + "/DockWindows",
     })
@@ -131,7 +132,7 @@ def test_leaving_kids_restores_the_window_exactly(fc):
     leave_kids_for(fc, PD)
     assert fc.visible_bars() == before_bars
     assert fc.visible_docks() == before_docks
-    assert not os.path.exists(shell._STATE_FILE)
+    assert not shell.has_pending_record()
 
 
 def test_leaving_for_another_workbench_does_not_resurrect_old_toolbars(fc):
@@ -149,8 +150,7 @@ def test_a_toolbar_the_user_had_off_stays_off(fc):
 
 def test_record_is_persisted_while_in_kids_mode(fc):
     enter_kids(fc)
-    with open(shell._STATE_FILE, encoding="utf-8") as handle:
-        saved = json.load(handle)
+    saved = json.loads(FreeCAD.ParamGet(shell._RECORD_GROUP).GetString(shell._RECORD_KEY))
     # PD toolbars were already hidden by FreeCAD before Activated(): not ours.
     assert set(saved["toolbars"]) == set(GLOBAL)
     assert set(saved["docks"]) == {"Tree view", "Property view"}
@@ -173,18 +173,30 @@ def test_reentering_after_a_crash_keeps_the_old_record(fc, monkeypatch):
     assert fc.visible_bars() == sorted(GLOBAL + PD)
 
 
-def test_format_1_record_on_disk_is_still_honoured(fc):
+def test_format_1_record_in_the_old_file_is_still_honoured(fc):
     enter_kids(fc)
+    FreeCAD.ParamGet(shell._RECORD_GROUP).RemString(shell._RECORD_KEY)
     old = {"toolbars": dict.fromkeys(GLOBAL + PD, True) | {"Clipboard": False},
            "docks": {"Tree view": True, "Tasks": False}, "menubar": True}
-    with open(shell._STATE_FILE, "w", encoding="utf-8") as handle:
+    with open(shell._LEGACY_FILE, "w", encoding="utf-8") as handle:
         json.dump(old, handle)
     shell._hidden = None
+    assert shell.has_pending_record()
     fc.switch_to(PD)
     shell.restore_from_disk()
     assert fc.visible_bars() == sorted(GLOBAL + PD)
     assert fc.docks["Tree view"].isVisible()
     assert not fc.docks["Tasks"].isVisible()
+    assert not os.path.exists(shell._LEGACY_FILE)
+    assert not shell.has_pending_record()
+
+
+def test_record_lives_in_user_parameters_not_a_shared_file(fc):
+    # A FreeCAD started with -u other.cfg must not see (and consume) the record
+    # of the user's real session, so nothing may go to a file in the profile.
+    enter_kids(fc)
+    assert FreeCAD.ParamGet(shell._RECORD_GROUP).GetString(shell._RECORD_KEY)
+    assert not os.path.exists(shell._LEGACY_FILE)
 
 
 def test_preferences_are_put_back_so_freecad_does_not_rehide(fc):
