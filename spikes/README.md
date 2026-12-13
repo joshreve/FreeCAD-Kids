@@ -112,3 +112,35 @@ Questions:
 - Are the handles a comfortable size, and are any hard to find?
 - Does anything feel broken afterwards: undo (Ctrl+Z), selection, orbiting
   with the middle button?
+
+## v3 (same file, current): axis arrows, three rings, snap setting
+
+Changes made after the v2 hands-on (grab good, Ctrl+Z works, handle size
+reasonable; size "bounced"; no Z move or X/Y turn; make snapping a setting):
+
+- MOVE became three axis arrows (X/Y/Z) plus dragging the shape's body on the
+  ground.
+- TURN became three rings.
+- SIZE uses a white corner cube (length × width) and a white top cube (height).
+- Snapping is a status-bar setting (mm and degrees), stored under
+  `BaseApp/Preferences/Mod/Kids` (`SnapMM`, `SnapDeg`).
+- The size bounce is fixed: the handle scale is frozen for the whole drag.
+
+Automated (26.3, Qt events):
+
+- All 8 handles hover-highlight, and the body drag registers.
+- Move X/Y/Z → exactly +10 mm each; body slide → +10 mm.
+- With 2 mm snap: height 26 mm, size 24 × 24 mm.
+- A 40° sweep on each ring → 45° about exactly that axis.
+- Camera and selection unchanged; one undo step per drag; ≤ 2.1 ms per
+  recompute.
+
+### Decision (2026-12-13, user)
+
+- **Move and rotate:** FreeCAD's standard transform (`Std_TransformManip`, what
+  `Kids_Move` already opens) works fine. Kids mode only needs a way to
+  **show and hide its numbers panel**.
+- **Scaling:** only scaling needs the fresh interface. A2 builds **size handles
+  only**, on the v2/v3 technique (SoAnnotation drawing + Qt event filter + ray
+  maths), with snapping as a setting.
+- Eight handles at once are too busy anyway: the rings dominate the view.
