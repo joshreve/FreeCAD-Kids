@@ -129,3 +129,33 @@ def test_ring_tube_never_outgrows_the_ring(doc):
 def test_shapes_without_handles_are_left_alone(doc):
     obj = doc.addObject("Part::Feature", "Imported")
     assert not sizing.can_resize(obj)
+
+
+@pytest.mark.parametrize("case", CASES, ids=_ids)
+def test_typing_a_size_sets_it_exactly(doc, case):
+    shape, handle = case
+    obj = placement.create(doc, catalog.BY_KEY[shape.key], at=(5, 5))
+    near0, _far0 = _world_span(obj, handle)
+    assert sizing.set_length(obj, handle, 13.3) == pytest.approx(13.3)
+    near1, far1 = _world_span(obj, handle)
+    assert far1 - near1 == pytest.approx(13.3, abs=0.05)
+    assert sizing.length(obj, handle) == pytest.approx(13.3, abs=1e-6)
+    assert obj.Shape.BoundBox.ZMin == pytest.approx(0.0, abs=1e-6)
+    if sizing.axis_direction(obj, handle).z < 0.5:
+        assert near1 == pytest.approx(near0, abs=0.05)
+
+
+def test_typed_size_is_not_snapped_but_respects_the_minimum(doc):
+    obj = placement.create(doc, catalog.BY_KEY["Box"], at=(0, 0))
+    handle = sizing.HANDLES["Part::Box"][0]
+    assert sizing.set_length(obj, handle, "12.7") == pytest.approx(12.7)
+    assert sizing.set_length(obj, handle, 0.2) == pytest.approx(sizing.MIN_SIZE)
+
+
+def test_a_typed_ring_thickness_stops_at_the_ring_limit(doc):
+    obj = placement.create(doc, catalog.BY_KEY["Ring"], at=(0, 0))
+    size, thickness = sizing.HANDLES["Part::Torus"]
+    got = sizing.set_length(obj, thickness, 500)
+    assert got < sizing.length(obj, size)
+    assert got == pytest.approx(sizing.length(obj, thickness))
+    assert obj.Shape.isValid()

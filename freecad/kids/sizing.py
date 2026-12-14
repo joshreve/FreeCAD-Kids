@@ -157,6 +157,19 @@ def resize(obj, handle, start, pull, step=1.0):
     return new
 
 
+def set_length(obj, handle, value):
+    """Make the shape exactly ``value`` mm long along the handle, as if pulled.
+
+    The near side stays put and the shape stays on the floor, like a drag.
+    Typed sizes are exact: no snapping. Returns the length actually reached,
+    which a shape's own limits (a ring's tube) can make smaller.
+    """
+    start = begin(obj, handle)
+    low, high = _span(start.box, handle.axis)
+    resize(obj, handle, start, float(value) - (high - low), step=0)
+    return length(obj, handle)
+
+
 def _keep_torus_valid(obj):
     """A ring's tube may not be fatter than the ring itself."""
     if obj.TypeId == "Part::Torus" and obj.Radius2.Value > obj.Radius1.Value * 0.9:

@@ -113,7 +113,7 @@ class ResizeHandles(QtCore.QObject):
     def __init__(self, obj, on_change=None):
         super().__init__()
         self.obj = obj
-        self.on_change = on_change or (lambda text: None)
+        self.on_change = on_change or (lambda: None)
         self.view = FreeCADGui.ActiveDocument.ActiveView
         self.gl = gl_widget()
         self.maths = ViewMaths(self.view, self.gl)
@@ -253,9 +253,9 @@ class ResizeHandles(QtCore.QObject):
         s = self.maths.along_line(pos, d["p0"], d["u"])
         if s is None:
             return True
-        new = sizing.resize(self.obj, d["handle"], d["start"], s - d["s0"], snap_step())
+        sizing.resize(self.obj, d["handle"], d["start"], s - d["s0"], snap_step())
         self.refresh()
-        self.on_change("%s  %g mm" % (d["handle"].label, round(new, 2)))
+        self.on_change()
         return True
 
     def _on_release(self):
@@ -274,7 +274,25 @@ class ResizeHandles(QtCore.QObject):
         self.obj.Document.recompute()
         self.drag = None
         self.refresh(rescale=True)
-        self.on_change("")
+        self.on_change()
+
+    def set_size(self, key, value):
+        """Make the shape exactly ``value`` mm along one handle: one undo step."""
+        handle = next((h for h in self.handles if h.key == key), None)
+        if handle is None or self.drag:
+            return None
+        doc = self.obj.Document
+        doc.openTransaction("Resize " + self.obj.Label)
+        try:
+            got = sizing.set_length(self.obj, handle, value)
+        except Exception:
+            doc.abortTransaction()
+            doc.recompute()
+            raise
+        doc.commitTransaction()
+        self.refresh(rescale=True)
+        self.on_change()
+        return got
 
     def _abandon(self):
         if self.drag:

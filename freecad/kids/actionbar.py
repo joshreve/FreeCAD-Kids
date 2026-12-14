@@ -6,7 +6,9 @@ Select one shape and a small bar appears beside it in the 3D view:
   While it is open, the bar offers **Numbers**, which shows or hides the panel
   of exact values. The choice is remembered. Then **Done**.
 - **Resize**: white handles on the shape's sides (freecad.kids.resize), a
-  snap choice, and **Done**.
+  snap choice, the sizes, and **Done**. Each size is a box you can click and
+  type into: Enter makes the shape exactly that size (one undo step), Esc puts
+  the number back.
 
 The bar follows the shape as the camera or the shape moves, and goes away
 when nothing (or more than one thing) is selected. It is a child widget of
@@ -61,6 +63,49 @@ def _button(text, icon=None, checkable=False):
     return b
 
 
+class SizeField(QtWidgets.QLineEdit):
+    """One size on the bar: shows the live value, and takes a typed one."""
+
+    cancelled = QtCore.Signal()
+
+    def __init__(self, key):
+        super().__init__()
+        self.key = key
+        self.shown = None
+        self.setFocusPolicy(QtCore.Qt.ClickFocus)   # typing only after a click
+        self.setAlignment(QtCore.Qt.AlignRight)
+        self.setMinimumHeight(36)
+        self.setFixedWidth(QtGui.QFontMetrics(self.font()).horizontalAdvance("00000.00") + 16)
+        v = QtGui.QDoubleValidator(0.0, 100000.0, 2, self)
+        v.setNotation(QtGui.QDoubleValidator.StandardNotation)
+        v.setLocale(QtCore.QLocale.c())             # "12.5", whatever the language
+        self.setValidator(v)
+
+    def show_value(self, value):
+        self.shown = round(value, 2)
+        text = "%g" % self.shown
+        if not self.hasFocus() and self.text() != text:   # also mends a half-typed box
+            self.setText(text)
+
+    def focusInEvent(self, event):  # noqa: N802 (Qt API)
+        super().focusInEvent(event)
+        QtCore.QTimer.singleShot(0, self.selectAll)    # type straight over the old number
+
+    def event(self, event):
+        # Keep Esc for this box while typing, not FreeCAD's shortcuts.
+        if (event.type() == QtCore.QEvent.ShortcutOverride
+                and event.key() == QtCore.Qt.Key_Escape):
+            event.accept()
+            return True
+        return super().event(event)
+
+    def keyPressEvent(self, event):  # noqa: N802 (Qt API)
+        if event.key() == QtCore.Qt.Key_Escape:
+            self.cancelled.emit()
+            return
+        super().keyPressEvent(event)
+
+
 class ActionBar(QtWidgets.QFrame):
     def __init__(self, parent):
         super().__init__(parent)
@@ -71,7 +116,9 @@ class ActionBar(QtWidgets.QFrame):
             "#KidsActionBar { background: rgba(40, 44, 52, 230); border-radius: 10px;"
             " border: 1px solid #888; }"
             "#KidsActionBar QToolButton { color: white; padding: 4px 10px; }"
-            "#KidsActionBar QLabel { color: white; }")
+            "#KidsActionBar QLabel { color: white; }"
+            "#KidsActionBar QLineEdit { background: white; color: black;"
+            " border-radius: 4px; padding: 2px 4px; }")
         lay = QtWidgets.QHBoxLayout(self)
         lay.setContentsMargins(6, 6, 6, 6)
         lay.setSpacing(4)
@@ -85,13 +132,33 @@ class ActionBar(QtWidgets.QFrame):
         self.snap.setMinimumHeight(36)
         for v in resize.SNAP_CHOICES:
             self.snap.addItem("Off" if v == 0 else "%g mm" % v, v)
-        self.value = QtWidgets.QLabel("")
-        self.value.setMinimumWidth(0)
+        self.sizes = QtWidgets.QWidget()
+        self.sizes_lay = QtWidgets.QHBoxLayout(self.sizes)
+        self.sizes_lay.setContentsMargins(8, 0, 4, 0)
+        self.sizes_lay.setSpacing(4)
+        self.fields = {}
         self.done_btn = _button("Done")
         for w in (self.move_btn, self.resize_btn, self.numbers_btn, self.snap_label,
-                  self.snap, self.value, self.done_btn):
+                  self.snap, self.sizes, self.done_btn):
             lay.addWidget(w)
         self.hide()
+
+    def set_sizes(self, handles):
+        """One labelled box per handle, in the handles' order."""
+        while self.sizes_lay.count():
+            w = self.sizes_lay.takeAt(0).widget()
+            if w is not None:
+                w.hide()
+                w.deleteLater()
+        self.fields = {}
+        for h in handles:
+            field = SizeField(h.key)
+            self.fields[h.key] = field
+            self.sizes_lay.addWidget(QtWidgets.QLabel(h.label))
+            self.sizes_lay.addWidget(field)
+            self.sizes_lay.addWidget(QtWidgets.QLabel("mm"))
+            self.sizes_lay.addSpacing(6)
+        return self.fields
 
 
 class Controller(QtCore.QObject):
@@ -179,7 +246,7 @@ class Controller(QtCore.QObject):
         bar.numbers_btn.setVisible(self.mode == MOVING)
         bar.snap_label.setVisible(self.mode == RESIZING)
         bar.snap.setVisible(self.mode == RESIZING)
-        bar.value.setVisible(self.mode == RESIZING)
+        bar.sizes.setVisible(self.mode == RESIZING)
         bar.done_btn.setVisible(not idle)
         if self.mode == RESIZING:
             step = resize.snap_step()
@@ -222,6 +289,8 @@ class Controller(QtCore.QObject):
                 self._after_move()          # closed by Esc, OK or another tool
                 return
             self._apply_numbers()
+        if self.mode == RESIZING:
+            self._show_sizes(from_tick=True)    # catches undo / redo too
         self._place()
 
     # -- move -------------------------------------------------------------------
@@ -274,16 +343,60 @@ class Controller(QtCore.QObject):
             return
         if self.mode == MOVING:
             self.done()
-        self.handles = resize.ResizeHandles(self.obj, on_change=self._show_value)
+        self.handles = resize.ResizeHandles(self.obj, on_change=self._show_sizes)
         self.mode = RESIZING
-        self._show_value("")
+        for field in self.bar.set_sizes(self.handles.handles).values():
+            field.editingFinished.connect(lambda f=field: self._size_typed(f))
+            field.cancelled.connect(lambda f=field: self._size_cancelled(f))
+        self._show_sizes()
         self._update()
 
-    def _show_value(self, text):
-        if self.bar is not None:
-            self.bar.value.setText(text)
-            self.bar.adjustSize()
-            self._place()
+    def _show_sizes(self, from_tick=False):
+        """Put the shape's current sizes in the boxes (not one being typed in)."""
+        if self.bar is None or self.handles is None:
+            return
+        changed = False
+        for h in self.handles.handles:
+            field = self.bar.fields.get(h.key)
+            if field is None:
+                continue
+            try:
+                value = round(sizing.length(self.obj, h), 2)
+            except Exception:
+                return
+            changed |= value != field.shown
+            field.show_value(value)
+        if changed and from_tick and not self.handles.drag:
+            self.handles.refresh(rescale=True)      # the size changed under us (undo)
+
+    def _size_typed(self, field):
+        if self.handles is None or self.mode != RESIZING:
+            return
+        try:
+            value = float(field.text())
+        except ValueError:
+            value = None
+        if value is not None and field.shown is not None and abs(value - field.shown) >= 0.005:
+            try:
+                self.handles.set_size(field.key, value)
+            except Exception as exc:
+                FreeCAD.Console.PrintError("Kids resize: %r\n" % (exc,))
+        field.shown = None                          # force the real size back in
+        field.clearFocus()
+        self._show_sizes()
+        self._return_focus()
+
+    def _size_cancelled(self, field):
+        field.blockSignals(True)                    # no editingFinished: nothing to apply
+        field.clearFocus()
+        field.blockSignals(False)
+        field.shown = None
+        self._show_sizes()
+        self._return_focus()
+
+    def _return_focus(self):
+        if self.gl is not None:
+            self.gl.setFocus()
 
     def end_resize(self):
         if self.handles is not None:
@@ -300,6 +413,10 @@ class Controller(QtCore.QObject):
                 gui_doc.resetEdit()
             self._after_move()
         elif self.mode == RESIZING:
+            if self.bar is not None:
+                for field in self.bar.fields.values():
+                    if field.hasFocus():            # typed but not Entered: keep it
+                        self._size_typed(field)
             self.end_resize()
             self.sync()
 

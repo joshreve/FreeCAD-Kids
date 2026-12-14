@@ -100,7 +100,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **90 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **110 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -183,16 +183,22 @@ Built and verified in the 26.3 GUI with Qt events:
 
 - Select a shape → the bar appears 16 px right of it, offering Move and Resize.
 - Resize: a Box length +6 → 26 mm, with the near side kept; height +4 → 24 mm;
-  one undo step per drag. Snap choice on the bar, live value ("Length 26 mm").
+  one undo step per drag. Snap choice on the bar.
+- Sizes on the bar: one box per handle ("Length [26] mm"), live during a drag.
+  Click a box (it selects all), type, Enter → exactly that size, unsnapped,
+  near side kept, one undo step (`sizing.set_length`). Esc puts the number
+  back; Done applies a typed-but-not-Entered value; Delete/Backspace edit the
+  box, not the document; undo shows in the boxes (the 100 ms tick re-reads).
+  Focus returns to the viewer (the GL widget's focus proxy).
 - Move: the bar switches to Numbers and Done. The Tasks panel stays hidden
   until Numbers is on. FreeCAD re-shows it about 0.2 s after its tool closes,
   so the bar keeps hiding it for a second.
 - Deselect → the bar hides. Leaving Kids → the bar is removed.
 
-`tests/test_sizing.py` (44) covers every shelf shape's handles: the far side
+`tests/test_sizing.py` (64) covers every shelf shape's handles: the far side
 moves exactly the pull, the near side stays, the shape stays on the floor and
 native, snapping, no drift, a minimum size, turned boxes, the pyramid apex, and
-ring validity. Use `optimalBoundingBox()`: the quick `BoundBox` pads curves (a
+ring validity, and typed sizes (exact, minimum, ring limit). Use `optimalBoundingBox()`: the quick `BoundBox` pads curves (a
 25 mm ring reads 27).
 
 Open in A2: the user's hands-on test of the bar and handles; workplane grid;
