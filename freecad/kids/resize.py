@@ -1,11 +1,13 @@
-"""Resize handles: a white cube on each side of a shape that a child can pull.
+"""Resize handles: a 3D arrow on each side of a shape that a child can pull.
 
 Why not Coin draggers: in FreeCAD 26.3 a real press activates an SoDragger,
 but the held-button motion never reaches it, so it cannot be dragged by hand
 (spikes/README.md). Instead:
 
-- the handles are plain Coin cubes under an ``SoAnnotation``, so they draw on
-  top of everything and are never hidden inside the shape;
+- the handles are plain Coin arrows under an ``SoAnnotation``, so they draw on
+  top of everything and are never hidden inside the shape. They point out of
+  the side they pull and take FreeCAD's axis colours (red x, green y, blue z,
+  by the way they point in the world), to match its move arrows;
 - a Qt event filter on the 3D view's GL widget catches a press near a handle
   (a screen-space hit test) and consumes the whole drag, so FreeCAD's
   navigation and selection never see it. Presses elsewhere pass through;
@@ -30,13 +32,15 @@ PREFS = "User parameter:BaseApp/Preferences/Mod/Kids"
 SNAP_CHOICES = (0.0, 0.5, 1.0, 2.0, 5.0, 10.0)
 DEFAULT_SNAP = 1.0
 
-CUBE_PX = 26        # handle size on screen, logical px
-OFFSET_PX = 14      # gap between the shape's side and the handle
-HIT_PX = 24         # a press this close to a handle's centre grabs it (48 px target)
+GAP_PX = 10         # between the shape's side and the arrow's tail
+STEM_PX = 56        # arrow shaft length on screen, logical px (spike v2 size)
+STEM_R_PX = 5
+HEAD_PX = 26        # arrow head length
+HEAD_R_PX = 13
+HIT_PX = 22         # a press this close to an arrow grabs it (a 44 px wide target)
 
-WHITE = (0.97, 0.97, 0.97)
+AXIS_COLOURS = {"x": (0.9, 0.2, 0.2), "y": (0.25, 0.75, 0.25), "z": (0.25, 0.45, 1.0)}
 HOT = (1.0, 0.8, 0.1)
-EDGE = (0.15, 0.15, 0.15)
 
 
 def snap_step():
@@ -107,6 +111,15 @@ class ViewMaths:
         return None if abs(den) < 1e-9 else (b * e - c * dd) / den
 
 
+def _to_segment(p, a, b):
+    """Screen distance from point p to the segment a-b."""
+    ax, ay = a[0], a[1]
+    dx, dy = b[0] - ax, b[1] - ay
+    span = dx * dx + dy * dy
+    t = 0.0 if span < 1e-9 else max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / span))
+    return math.hypot(p[0] - (ax + t * dx), p[1] - (ay + t * dy))
+
+
 class ResizeHandles(QtCore.QObject):
     """Size handles on one shape in the active 3D view. Call remove() when done."""
 
@@ -120,14 +133,12 @@ class ResizeHandles(QtCore.QObject):
         self.handles = sizing.handles_for(obj)
         self.root = coin.SoAnnotation()
         self.root.setName("KidsResizeHandles")
-        light = coin.SoLightModel()
-        light.model = coin.SoLightModel.BASE_COLOR   # flat: reads as a control, not a part
-        self.root.addChild(light)
-        self.parts = {h.key: self._cube() for h in self.handles}
+        self.parts = {h.key: self._arrow() for h in self.handles}
         self.drag = None
         self.hot = None
         self.k = 1.0
-        self.anchors = {}
+        self.anchors = {}     # a point on each arrow's line: its middle
+        self.ends = {}        # each arrow's tail and tip, for the hit test
         self.view.getSceneGraph().addChild(self.root)
         self.gl.installEventFilter(self)
         self._camera = None
@@ -136,27 +147,25 @@ class ResizeHandles(QtCore.QObject):
         self.timer.start(120)
         self.refresh(rescale=True)
 
-    def _cube(self):
+    def _arrow(self):
+        """An arrow along Coin's +Y from the origin, sized in screen pixels
+        (the transform scales it by mm per pixel)."""
         sep, xf = coin.SoSeparator(), coin.SoTransform()
         sep.addChild(xf)
-        outline = coin.SoSeparator()      # a dark wire cube around the white one
-        omat = coin.SoMaterial()
-        omat.diffuseColor.setValue(*EDGE)
-        style = coin.SoDrawStyle()
-        style.style = coin.SoDrawStyle.LINES
-        style.lineWidth = 2
-        ocube = coin.SoCube()
-        ocube.width = ocube.height = ocube.depth = CUBE_PX * 1.02
-        outline.addChild(omat)
-        outline.addChild(style)
-        outline.addChild(ocube)
         mat = coin.SoMaterial()
-        mat.diffuseColor.setValue(*WHITE)
-        cube = coin.SoCube()
-        cube.width = cube.height = cube.depth = CUBE_PX
+        mat.specularColor.setValue(0.4, 0.4, 0.4)
+        mat.shininess = 0.5
         sep.addChild(mat)
-        sep.addChild(cube)
-        sep.addChild(outline)
+        stem_at = coin.SoTranslation()
+        stem_at.translation.setValue(0, GAP_PX + STEM_PX / 2, 0)
+        stem = coin.SoCylinder()
+        stem.radius, stem.height = STEM_R_PX, STEM_PX
+        head_at = coin.SoTranslation()               # relative to the stem's middle
+        head_at.translation.setValue(0, STEM_PX / 2 + HEAD_PX / 2, 0)
+        head = coin.SoCone()
+        head.bottomRadius, head.height = HEAD_R_PX, HEAD_PX
+        for node in (stem_at, stem, head_at, head):
+            sep.addChild(node)
         self.root.addChild(sep)
         return {"xf": xf, "mat": mat}
 
@@ -169,18 +178,24 @@ class ResizeHandles(QtCore.QObject):
             return
         if rescale:
             self.k = self.maths.mm_per_px(box.Center)
-        rotation = self.obj.Placement.Rotation
-        q = rotation.Q
+        turn = self.obj.Placement.Rotation
         for h in self.handles:
-            at = sizing.anchor(self.obj, h) + sizing.axis_direction(self.obj, h) * (
-                (OFFSET_PX + CUBE_PX / 2) * self.k)
-            self.anchors[h.key] = at
+            base = sizing.anchor(self.obj, h)
+            u = sizing.axis_direction(self.obj, h)
+            tail = base + u * (GAP_PX * self.k)
+            tip = base + u * ((GAP_PX + STEM_PX + HEAD_PX) * self.k)
+            self.ends[h.key] = (tail, tip)
+            self.anchors[h.key] = (tail + tip) * 0.5
+            local = FreeCAD.Rotation(FreeCAD.Vector(0, 1, 0), sizing.axis_vector(h))
+            q = turn.multiply(local).Q
             xf = self.parts[h.key]["xf"]
-            xf.translation.setValue(at.x, at.y, at.z)
+            xf.translation.setValue(base.x, base.y, base.z)
             xf.rotation.setValue(q[0], q[1], q[2], q[3])
             xf.scaleFactor.setValue(self.k, self.k, self.k)
             busy = h.key == self.hot or (self.drag and self.drag["handle"].key == h.key)
-            self.parts[h.key]["mat"].diffuseColor.setValue(*(HOT if busy else WHITE))
+            world_axis = max("xyz", key=lambda a, u=u: abs(getattr(u, a)))
+            self.parts[h.key]["mat"].diffuseColor.setValue(
+                *(HOT if busy else AXIS_COLOURS[world_axis]))
 
     def _watch_camera(self):
         if self.drag:
@@ -197,10 +212,12 @@ class ResizeHandles(QtCore.QObject):
     # -- input ----------------------------------------------------------------
 
     def handle_at(self, pos):
+        """The arrow nearest a press, on screen, if it is close enough."""
         best, best_d = None, HIT_PX * self.maths.dpr
         for h in self.handles:
-            x, y = self.view.getPointOnViewport(self.anchors[h.key])
-            d = math.hypot(x - pos[0], y - pos[1])
+            tail, tip = self.ends[h.key]
+            d = _to_segment(pos, self.view.getPointOnViewport(tail),
+                            self.view.getPointOnViewport(tip))
             if d < best_d:
                 best, best_d = h, d
         return best

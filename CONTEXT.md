@@ -46,9 +46,12 @@ freecad/kids/
                 Scaffolding suppression is a hard requirement, not polish.
   shell.py      UI takeover. HIGHEST-RISK FILE IN THE PROJECT.
   catalog.py    The shelf's shapes. placement.py: resting them on the ground.
-  sizing.py     Resize maths: pull a side by d, the far side moves d. GUI-free.
-  resize.py     The white size handles (Coin drawing + Qt event filter).
-  actionbar.py  The floating Move / Resize / Done bar beside the selection.
+  sizing.py     Resize maths: pull a side by d, the far side moves d; shape
+                settings (Top, Sides, Angle); centre position. GUI-free.
+  bbox.py       Tight bounding boxes. Use it, not BoundBox / optimalBoundingBox.
+  resize.py     The 3D arrow size handles (Coin drawing + Qt event filter).
+  colours.py    The named colour palette.
+  actionbar.py  The floating Move / Resize / Colour / Done bar beside the selection.
   shelf.py      The Shapes dock.
   commands.py   Thin GUI wrappers. No behaviour.
   init_gui.py   Workbench registration; classname must match package.xml.
@@ -100,7 +103,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **110 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **146 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -198,8 +201,29 @@ Built and verified in the 26.3 GUI with Qt events:
 `tests/test_sizing.py` (64) covers every shelf shape's handles: the far side
 moves exactly the pull, the near side stays, the shape stays on the floor and
 native, snapping, no drift, a minimum size, turned boxes, the pyramid apex, and
-ring validity, and typed sizes (exact, minimum, ring limit). Use `optimalBoundingBox()`: the quick `BoundBox` pads curves (a
-25 mm ring reads 27).
+ring validity, and typed sizes (exact, minimum, ring limit), settings, the
+centre position, and a stock-FreeCAD egg (Radius3 = 0).
+
+**Bounding boxes: use `bbox.tight()` / `bbox.local()`.** The quick `BoundBox`
+pads curves (a 25 mm ring reads 27) and is lopsided on an ellipsoid (an egg at
+x = 0 reads -16 .. 8). `optimalBoundingBox()` is right in the shape's own frame
+but off by up to 0.07 mm on a moved or turned ellipsoid (26.3). `bbox.tight`
+measures in the own frame and carries the box out (exact for quarter turns).
+
+**Second A2 round (user feedback 2026-12-13):**
+- Resize handles are 3D arrows (shaft + cone), FreeCAD's axis colours by world
+  direction, yellow while grabbed; hit test is distance to the arrow on screen.
+- Move: X / Y / Z boxes give the shape's **centre** (tight box) for every
+  shape. A typed move reopens Std_TransformManip, or its gizmo stays behind.
+- Colour: 12 named colours (tooltips; the current one shows pressed). Sets
+  `ViewObject.ShapeColor`; one undo step ("Colour Box"), undo verified.
+- Shape settings on the Resize bar: Cone **Top** (diameter; Radius2, nudged off
+  equal-to-bottom, which OCCT rejects), Prism **Sides** 3–12, Cylinder and
+  Torus **Angle** 10–360° (half pipe, arch).
+- Shelf: **Cup** (a Part::Cone wider at the top) and **Egg** (Part::Ellipsoid,
+  Length/Width/Height handles). Oval ring deferred: no native type.
+- GUI probe (scratch config): all of the above, plus undo names "Change
+  Sides", "Change Angle", "Move Box", "Colour Box", "Resize Egg".
 
 Open in A2: the user's hands-on test of the bar and handles; workplane grid;
 drop-to-plane; FreeCAD's transform snapping (0.1 mm default) could follow

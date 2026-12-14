@@ -58,6 +58,15 @@ SHAPES = (
           rotation=_STAND_UP, tip="A pyramid with a square bottom"),
     Shape("Hexagon", "Hexagon", "Part::Prism",
           {"Polygon": 6, "Circumradius": _S / 2, "Height": _S}, tip="A six-sided tower"),
+    # A cone the other way up and cut short: a frustum. Any cone can become one
+    # by changing its Top size, so this is a starting point, not a new type.
+    Shape("Cup", "Cup", "Part::Cone",
+          {"Radius1": _S * 0.375, "Radius2": _S / 2, "Height": _S},
+          tip="A cup shape, wider at the top"),
+    # Part::Ellipsoid: Radius1 runs up (z), Radius2 along x, Radius3 along y.
+    Shape("Egg", "Egg", "Part::Ellipsoid",
+          {"Radius1": _S * 0.6, "Radius2": _S * 0.4, "Radius3": _S * 0.4},
+          tip="An egg, or any oval ball"),
 )
 
 BY_KEY = {s.key: s for s in SHAPES}

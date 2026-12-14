@@ -22,6 +22,7 @@ The shape stays the same native primitive with ordinary parameters.
 from dataclasses import dataclass
 
 import FreeCAD
+from freecad.kids import bbox
 
 MIN_SIZE = 1.0      # mm: no side may shrink below this
 
@@ -56,6 +57,33 @@ HANDLES = {
     "Part::Wedge": (Handle("width", "Width", _X, _WEDGE_X),
                     Handle("height", "Height", _Y, ("Ymin", "Ymax")),
                     Handle("depth", "Depth", _Z, _WEDGE_Z)),
+    # Radius1 is the polar (z) radius; Radius3 = 0 means "same as Radius2",
+    # which begin() writes out so the y handle has something to scale.
+    "Part::Ellipsoid": (Handle("length", "Length", _X, ("Radius2",)),
+                        Handle("width", "Width", _Y, ("Radius3",)),
+                        Handle("height", "Height", _Z, ("Radius1",))),
+}
+
+
+@dataclass(frozen=True)
+class Setting:
+    """One more number a shape offers besides its sizes: a cone's top, a
+    tower's sides, how far round a cylinder or ring goes."""
+    key: str
+    label: str
+    unit: str         # "mm", "°" or "" (a count)
+    prop: str         # the native property behind it
+    factor: float     # shown value = property * factor (a radius shows as a diameter)
+    minimum: float
+    maximum: float
+    whole: bool = False
+
+
+SETTINGS = {
+    "Part::Cone": (Setting("top", "Top", "mm", "Radius2", 2.0, 0.0, 1000.0),),
+    "Part::Prism": (Setting("sides", "Sides", "", "Polygon", 1.0, 3, 12, whole=True),),
+    "Part::Cylinder": (Setting("angle", "Angle", "°", "Angle", 1.0, 10.0, 360.0),),
+    "Part::Torus": (Setting("angle", "Angle", "°", "Angle3", 1.0, 10.0, 360.0),),
 }
 
 _UNIT = {_X: FreeCAD.Vector(1, 0, 0), _Y: FreeCAD.Vector(0, 1, 0), _Z: FreeCAD.Vector(0, 0, 1)}
@@ -70,16 +98,82 @@ def can_resize(obj):
     return bool(handles_for(obj))
 
 
+def settings_for(obj):
+    """The extra numbers a shape offers (may be empty)."""
+    return SETTINGS.get(getattr(obj, "TypeId", None), ())
+
+
+def _value(prop):
+    return prop.Value if hasattr(prop, "Value") else float(prop)
+
+
+def get_setting(obj, setting):
+    return _value(getattr(obj, setting.prop)) * setting.factor
+
+
+def set_setting(obj, setting, value):
+    """Set one extra number, kept in range; the shape stays on the floor.
+
+    Returns the value actually set.
+    """
+    value = min(setting.maximum, max(setting.minimum, float(value)))
+    if setting.whole:
+        value = round(value)
+    raw = value / setting.factor
+    if obj.TypeId == "Part::Cone" and setting.prop == "Radius2":
+        # OCCT makes no cone with equal radii (that is a cylinder), nor with both 0.
+        bottom = obj.Radius1.Value
+        if abs(raw - bottom) < 0.01:
+            raw = bottom + 0.01 if raw >= bottom else bottom - 0.01
+        if bottom < 0.01 and raw < 0.01:
+            raw = 0.01
+    zmin = bbox.tight(obj.Shape).ZMin
+    setattr(obj, setting.prop, int(raw) if setting.whole else raw)
+    obj.Document.recompute()
+    _keep_on(obj, zmin)
+    return get_setting(obj, setting)
+
+
+def centre(obj):
+    """Middle of the shape's tight bounding box, in world coordinates.
+
+    One reference point for every shape, whatever its own origin is (a Box's
+    corner, a Cylinder's bottom middle, a Ball's centre).
+    """
+    return bbox.tight(obj.Shape).Center
+
+
+def set_centre(obj, axis, value):
+    """Move the shape so its centre is at ``value`` along world ``axis``."""
+    delta = float(value) - getattr(centre(obj), axis)
+    placement = obj.Placement
+    placement.Base = placement.Base + _UNIT[axis] * delta
+    obj.Placement = placement
+    obj.Document.recompute()
+    return getattr(centre(obj), axis)
+
+
+def _keep_on(obj, zmin):
+    drop = bbox.tight(obj.Shape).ZMin - zmin
+    if abs(drop) > 1e-9:
+        placement = obj.Placement
+        placement.Base = placement.Base - FreeCAD.Vector(0, 0, drop)
+        obj.Placement = placement
+        obj.Document.recompute()
+
+
 def local_box(obj):
     """The shape's bounding box in its own frame (before its Placement)."""
-    shape = obj.Shape.copy()
-    shape.Placement = FreeCAD.Placement()
-    # Tight box: the quick BoundBox pads curved faces (a 25 mm ring reads 27).
-    return shape.optimalBoundingBox()
+    return bbox.local(obj.Shape)
 
 
 def _span(box, axis):
     return {_X: (box.XMin, box.XMax), _Y: (box.YMin, box.YMax), _Z: (box.ZMin, box.ZMax)}[axis]
+
+
+def axis_vector(handle):
+    """The handle's direction in the shape's own frame."""
+    return FreeCAD.Vector(_UNIT[handle.axis])
 
 
 def axis_direction(obj, handle):
@@ -112,12 +206,15 @@ class Start:
 
 
 def begin(obj, handle):
+    if obj.TypeId == "Part::Ellipsoid" and obj.Radius3.Value == 0:
+        obj.Radius3 = obj.Radius2.Value      # write out "same as Radius2"
+        obj.Document.recompute()
     return Start(
         params={p: getattr(obj, p).Value if hasattr(getattr(obj, p), "Value")
                 else float(getattr(obj, p)) for p in handle.params},
         placement=FreeCAD.Placement(obj.Placement),
         box=local_box(obj),
-        zmin=obj.Shape.optimalBoundingBox().ZMin,
+        zmin=bbox.tight(obj.Shape).ZMin,
     )
 
 
@@ -148,12 +245,7 @@ def resize(obj, handle, start, pull, step=1.0):
     obj.Document.recompute()
 
     # Never into or off the floor: the lowest point stays where it was.
-    drop = obj.Shape.optimalBoundingBox().ZMin - start.zmin
-    if abs(drop) > 1e-9:
-        placement = obj.Placement
-        placement.Base = placement.Base - FreeCAD.Vector(0, 0, drop)
-        obj.Placement = placement
-        obj.Document.recompute()
+    _keep_on(obj, start.zmin)
     return new
 
 

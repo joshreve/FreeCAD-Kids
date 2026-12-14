@@ -9,8 +9,8 @@ The placement is an ordinary ``Placement``: no constraints, no attachment, no
 hidden state. No FreeCADGui here.
 """
 import FreeCAD
+from freecad.kids import bbox, roles, tiers
 from freecad.kids import doc as kdoc
-from freecad.kids import roles, tiers
 
 #: Placement snaps to whole millimetres in A1. A2's visible grid makes it coarser.
 GRID = 1.0
@@ -57,7 +57,7 @@ def free_spot(doc, footprint, gap=GAP, exclude=()):
 
 def rest_on_ground(obj, at, grid=GRID):
     """Move obj so its lowest point is on the ground, centred on at=(x, y)."""
-    box = obj.Shape.BoundBox
+    box = bbox.tight(obj.Shape)   # the quick box pads curves and is lopsided on an egg
     cx, cy = snap(at[0], grid), snap(at[1], grid)
     shift = FreeCAD.Vector(cx - (box.XMin + box.XMax) / 2, cy - (box.YMin + box.YMax) / 2,
                            -box.ZMin)
@@ -87,7 +87,7 @@ def create(doc, shape, at=None, grid=GRID):
     doc.recompute()
 
     if at is None:
-        box = obj.Shape.BoundBox
+        box = bbox.tight(obj.Shape)
         at = free_spot(doc, (box.XLength, box.YLength), exclude=(obj,))
     rest_on_ground(obj, at, grid)
     doc.recompute()

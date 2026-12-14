@@ -9,15 +9,15 @@ import os
 
 import pytest
 
-from freecad.kids import catalog, placement, roles, tiers
+from freecad.kids import bbox, catalog, placement, roles, tiers
 
 LEVEL2 = catalog.shapes_for_level(2)
 ICONS = os.path.join(os.path.dirname(catalog.__file__), "resources", "icons")
 
 
-def test_level_2_offers_eight_shapes_with_unique_keys():
-    assert len(LEVEL2) == 8
-    assert len({s.key for s in LEVEL2}) == 8
+def test_level_2_offers_ten_shapes_with_unique_keys():
+    assert len(LEVEL2) == 10
+    assert len({s.key for s in LEVEL2}) == 10
 
 
 @pytest.mark.parametrize("shape", catalog.SHAPES, ids=lambda s: s.key)
@@ -35,7 +35,7 @@ def test_shape_rests_on_the_ground_where_it_was_clicked(doc, shape):
     obj = placement.create(doc, shape, at=(30.4, -12.6))
     assert obj.TypeId == shape.type_id
     assert obj.Shape.isValid() and len(obj.Shape.Solids) == 1
-    box = obj.Shape.BoundBox
+    box = bbox.tight(obj.Shape)   # the quick box is lopsided on an egg
     assert box.ZMin == pytest.approx(0.0, abs=1e-6)
     # Centred on the click, snapped to whole millimetres.
     assert (box.XMin + box.XMax) / 2 == pytest.approx(30.0, abs=1e-6)
@@ -93,7 +93,7 @@ for o in d.Objects:
 # Still parametric in a stranger's FreeCAD: drive each object's first parameter.
 first = {"Part::Box": "Height", "Part::Cylinder": "Height", "Part::Sphere": "Radius",
          "Part::Cone": "Height", "Part::Torus": "Radius1", "Part::Wedge": "Ymax",
-         "Part::Prism": "Height"}
+         "Part::Prism": "Height", "Part::Ellipsoid": "Radius1"}
 for o in d.Objects:
     p = first[o.TypeId]
     setattr(o, p, getattr(o, p).Value * 1.5)

@@ -7,7 +7,7 @@ ordinary native primitive behind.
 import pytest
 
 import FreeCAD
-from freecad.kids import catalog, placement, sizing, tiers
+from freecad.kids import bbox, catalog, placement, sizing, tiers
 
 CASES = [(shape, handle) for shape in catalog.SHAPES
          for handle in sizing.HANDLES[shape.type_id]]
@@ -24,7 +24,7 @@ def _world_span(obj, handle):
     along a world axis, and a tight bounding box measures it exactly.
     """
     d = sizing.axis_direction(obj, handle)
-    box = obj.Shape.optimalBoundingBox()
+    box = bbox.tight(obj.Shape)
     spans = {"x": (box.XMin, box.XMax), "y": (box.YMin, box.YMax), "z": (box.ZMin, box.ZMax)}
     axis = max("xyz", key=lambda a: abs(getattr(d, a)))
     assert abs(getattr(d, axis)) == pytest.approx(1.0)
@@ -58,7 +58,7 @@ def test_resizing_keeps_the_shape_on_the_floor_and_native(doc, case):
     obj = placement.create(doc, catalog.BY_KEY[shape.key], at=(10, 10))
     start = sizing.begin(obj, handle)
     sizing.resize(obj, handle, start, pull=7.0)
-    assert obj.Shape.BoundBox.ZMin == pytest.approx(0.0, abs=1e-6)
+    assert bbox.tight(obj.Shape).ZMin == pytest.approx(0.0, abs=1e-6)
     assert obj.TypeId == shape.type_id
     assert obj.Shape.isValid() and len(obj.Shape.Solids) == 1
     assert tiers.classify(obj) == tiers.NATIVE
@@ -140,7 +140,7 @@ def test_typing_a_size_sets_it_exactly(doc, case):
     near1, far1 = _world_span(obj, handle)
     assert far1 - near1 == pytest.approx(13.3, abs=0.05)
     assert sizing.length(obj, handle) == pytest.approx(13.3, abs=1e-6)
-    assert obj.Shape.BoundBox.ZMin == pytest.approx(0.0, abs=1e-6)
+    assert bbox.tight(obj.Shape).ZMin == pytest.approx(0.0, abs=1e-6)
     if sizing.axis_direction(obj, handle).z < 0.5:
         assert near1 == pytest.approx(near0, abs=0.05)
 
@@ -159,3 +159,74 @@ def test_a_typed_ring_thickness_stops_at_the_ring_limit(doc):
     assert got < sizing.length(obj, size)
     assert got == pytest.approx(sizing.length(obj, thickness))
     assert obj.Shape.isValid()
+
+
+def _setting(type_id, key):
+    return next(s for s in sizing.SETTINGS[type_id] if s.key == key)
+
+
+@pytest.mark.parametrize("key", ["Cone", "Cup"])
+def test_a_cone_top_can_be_any_width(doc, key):
+    obj = placement.create(doc, catalog.BY_KEY[key], at=(0, 0))
+    top = _setting("Part::Cone", "top")
+    bottom = obj.Radius1.Value * 2
+    for want in (30.0, 0.0, bottom, 4.0):
+        got = sizing.set_setting(obj, top, want)
+        assert got == pytest.approx(want, abs=0.03)
+        assert obj.Shape.isValid() and len(obj.Shape.Solids) == 1
+        assert bbox.tight(obj.Shape).ZMin == pytest.approx(0.0, abs=1e-6)
+    assert obj.TypeId == "Part::Cone" and not hasattr(obj, "Proxy")
+
+
+def test_a_tower_can_have_three_to_twelve_sides(doc):
+    obj = placement.create(doc, catalog.BY_KEY["Hexagon"], at=(0, 0))
+    sides = _setting("Part::Prism", "sides")
+    for want, expect in ((3, 3), (8, 8), (4.6, 5), (2, 3), (20, 12)):
+        assert sizing.set_setting(obj, sides, want) == expect
+        assert obj.Polygon == expect
+        assert len(obj.Shape.Faces) == expect + 2
+        assert bbox.tight(obj.Shape).ZMin == pytest.approx(0.0, abs=1e-6)
+
+
+@pytest.mark.parametrize("key,type_id", [("Cylinder", "Part::Cylinder"), ("Ring", "Part::Torus")])
+def test_part_of_a_turn_makes_a_half_pipe_or_an_arch(doc, key, type_id):
+    obj = placement.create(doc, catalog.BY_KEY[key], at=(0, 0))
+    full = obj.Shape.Volume
+    angle = _setting(type_id, "angle")
+    assert sizing.set_setting(obj, angle, 180) == pytest.approx(180)
+    assert obj.Shape.Volume == pytest.approx(full / 2, rel=1e-6)
+    assert obj.Shape.isValid() and len(obj.Shape.Solids) == 1
+    assert sizing.set_setting(obj, angle, 0) == pytest.approx(10)   # never a sliver of nothing
+    assert bbox.tight(obj.Shape).ZMin == pytest.approx(0.0, abs=1e-6)
+    assert tiers.classify(obj) == tiers.NATIVE
+
+
+def test_shapes_without_settings_offer_none(doc):
+    for key in ("Box", "Ball", "Roof", "Pyramid", "Egg"):
+        obj = placement.create(doc, catalog.BY_KEY[key], at=(0, 0))
+        assert sizing.settings_for(obj) == ()
+
+
+@pytest.mark.parametrize("shape", catalog.SHAPES, ids=lambda s: s.key)
+def test_position_is_the_centre_for_every_shape(doc, shape):
+    obj = placement.create(doc, catalog.BY_KEY[shape.key], at=(0, 0))
+    c = sizing.centre(obj)
+    box = bbox.tight(obj.Shape)
+    assert c.x == pytest.approx(0.0, abs=1e-6) and c.y == pytest.approx(0.0, abs=1e-6)
+    assert c.z == pytest.approx(box.ZLength / 2, abs=1e-6)
+    assert sizing.set_centre(obj, "x", 15) == pytest.approx(15)
+    assert sizing.set_centre(obj, "y", -7.5) == pytest.approx(-7.5)
+    assert sizing.set_centre(obj, "z", c.z + 10) == pytest.approx(c.z + 10)
+    moved = bbox.tight(obj.Shape)
+    assert moved.ZMin == pytest.approx(10.0, abs=1e-6)       # lifted, not resized
+    assert moved.XLength == pytest.approx(box.XLength, abs=1e-6)
+
+
+def test_an_egg_from_stock_freecad_can_be_widened(doc):
+    obj = doc.addObject("Part::Ellipsoid", "E")      # Radius3 = 0: "same as Radius2"
+    obj.Radius1, obj.Radius2 = 12, 8
+    doc.recompute()
+    width = sizing.HANDLES["Part::Ellipsoid"][1]
+    assert sizing.set_length(obj, width, 30) == pytest.approx(30)
+    assert obj.Radius3.Value == pytest.approx(15)
+    assert obj.Radius2.Value == pytest.approx(8)
