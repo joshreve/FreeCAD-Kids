@@ -1,15 +1,16 @@
-"""GUI commands. Thin wrappers; all real behaviour lives in roles/doc/tiers."""
+"""GUI commands. Thin wrappers; behaviour lives in build, roles, placement, doc."""
 import os
 
 import FreeCADGui
 
 import FreeCAD
-from freecad.kids import catalog, placement, roles
+from freecad.kids import build, catalog, placement
 
 ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")
 
 SHAPE_COMMANDS = [shape.command for shape in catalog.SHAPES]
-BUILD_COMMANDS = ["Kids_Move", "Kids_Resize", "Kids_ToggleHole", "Kids_Group", "Kids_Ungroup"]
+BUILD_COMMANDS = ["Kids_Move", "Kids_Resize", "Kids_ToggleHole", "Kids_Duplicate", "Kids_Group",
+                  "Kids_Ungroup"]
 
 
 def add_shape(shape, at=None):
@@ -111,13 +112,22 @@ class _ToggleHole:
         return bool(FreeCADGui.Selection.getSelection())
 
     def Activated(self):
-        document = FreeCAD.ActiveDocument
-        document.openTransaction("Solid / Hole")
-        for obj in FreeCADGui.Selection.getSelection():
-            current = roles.role_of(obj)
-            roles.ensure_role(obj, roles.SOLID if current == roles.HOLE else roles.HOLE)
-        document.recompute()
-        document.commitTransaction()
+        build.toggle_hole(FreeCADGui.Selection.getSelection())
+
+
+class _Duplicate:
+    def GetResources(self):
+        return {
+            "MenuText": "Duplicate",
+            "ToolTip": "Make a copy of the selected shapes, next to them",
+            "Pixmap": os.path.join(ICONS, "duplicate.svg"),
+        }
+
+    def IsActive(self):
+        return bool(FreeCADGui.Selection.getSelection())
+
+    def Activated(self):
+        build.duplicate(FreeCADGui.Selection.getSelection())
 
 
 class _Group:
@@ -132,15 +142,7 @@ class _Group:
         return len(FreeCADGui.Selection.getSelection()) > 1
 
     def Activated(self):
-        document = FreeCAD.ActiveDocument
-        selection = list(FreeCADGui.Selection.getSelection())
-        document.openTransaction("Group")
-        result = roles.group(document, selection)
-        document.commitTransaction()
-        if result is None:
-            FreeCAD.Console.PrintWarning(
-                "Pick at least one solid shape to group.\n"
-            )
+        build.group(FreeCADGui.Selection.getSelection())
 
 
 class _Ungroup:
@@ -152,22 +154,10 @@ class _Ungroup:
         }
 
     def IsActive(self):
-        return any(
-            obj.TypeId in roles_group_types()
-            for obj in FreeCADGui.Selection.getSelection()
-        )
+        return any(build.can_ungroup(o) for o in FreeCADGui.Selection.getSelection())
 
     def Activated(self):
-        document = FreeCAD.ActiveDocument
-        document.openTransaction("Ungroup")
-        for obj in list(FreeCADGui.Selection.getSelection()):
-            roles.ungroup(document, obj)
-        document.commitTransaction()
-
-
-def roles_group_types():
-    from freecad.kids import tiers
-    return tiers.GROUPS
+        build.ungroup(FreeCADGui.Selection.getSelection())
 
 
 def register():
@@ -177,5 +167,6 @@ def register():
     FreeCADGui.addCommand("Kids_Move", _Move())
     FreeCADGui.addCommand("Kids_Resize", _Resize())
     FreeCADGui.addCommand("Kids_ToggleHole", _ToggleHole())
+    FreeCADGui.addCommand("Kids_Duplicate", _Duplicate())
     FreeCADGui.addCommand("Kids_Group", _Group())
     FreeCADGui.addCommand("Kids_Ungroup", _Ungroup())

@@ -153,6 +153,34 @@ def set_centre(obj, axis, value):
     return getattr(centre(obj), axis)
 
 
+def angles(obj):
+    """How far the shape is turned about the world x, y and z axes, in degrees.
+
+    FreeCAD's yaw / pitch / roll: turn about z, then y, then x.
+    """
+    yaw, pitch, roll = obj.Placement.Rotation.toEuler()
+    return {"x": roll, "y": pitch, "z": yaw}
+
+
+def set_angle(obj, axis, degrees):
+    """Set one turn angle. The shape turns about its own middle, and a shape
+    resting on the floor is still resting on it afterwards.
+
+    Returns the angle as FreeCAD now reports it.
+    """
+    turn = angles(obj)
+    turn[axis] = float(degrees)
+    rotation = FreeCAD.Rotation(turn["z"], turn["y"], turn["x"])
+    middle = bbox.local(obj.Shape).Center            # a point of the shape itself
+    pivot = obj.Placement.multVec(middle)
+    on_floor = abs(bbox.tight(obj.Shape).ZMin) < 1e-6
+    obj.Placement = FreeCAD.Placement(pivot - rotation.multVec(middle), rotation)
+    obj.Document.recompute()
+    if on_floor:
+        _keep_on(obj, 0.0)
+    return angles(obj)[axis]
+
+
 def _keep_on(obj, zmin):
     drop = bbox.tight(obj.Shape).ZMin - zmin
     if abs(drop) > 1e-9:

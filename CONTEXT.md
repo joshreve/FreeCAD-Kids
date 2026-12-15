@@ -51,6 +51,7 @@ freecad/kids/
   bbox.py       Tight bounding boxes. Use it, not BoundBox / optimalBoundingBox.
   resize.py     The 3D arrow size handles (Coin drawing + Qt event filter).
   colours.py    The named colour palette.
+  build.py      Hole / Group / Ungroup / Duplicate for bar and toolbar (GUI side).
   actionbar.py  The floating Move / Resize / Colour / Done bar beside the selection.
   shelf.py      The Shapes dock.
   commands.py   Thin GUI wrappers. No behaviour.
@@ -103,7 +104,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **146 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **156 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -224,6 +225,23 @@ measures in the own frame and carries the box out (exact for quarter turns).
   Length/Width/Height handles). Oval ring deferred: no native type.
 - GUI probe (scratch config): all of the above, plus undo names "Change
   Sides", "Change Angle", "Move Box", "Colour Box", "Resize Egg".
+
+**Third A2 round (2026-12-14):**
+- Bar, one shape: Move, Resize (only if resizable), Colour, Hole (checkable,
+  pressed = hole; a hole shows 70 % see-through), Duplicate, Ungroup (groups).
+  Several shapes: Hole, Duplicate, Group. The bar sits beside their union.
+- Move bar adds Turn X / Y / Z (FreeCAD yaw/pitch/roll as z/y/x). A turn
+  pivots on the shape's own middle; a shape on the floor stays on it.
+- Duplicate = `copyObject(obj, True)` set its width + 5 mm to the right;
+  colour, transparency and visibility are copied part by part (`pairs`).
+- Group takes its first solid's colour, is labelled "Group", hides its parts.
+- **Fixed:** Ungroup after moving a group put the parts back where they were
+  before the move (the group's Placement applies on top of its parts). Now
+  `roles.ungroup` hands the Placement down.
+- `bbox.tight` is exact per axis wherever the turn keeps a world axis on a
+  shape axis (a turned holed box read 10.04 for its centre height; now 10).
+- GUI probe: all of the above; undo "Hole", "Group", "Duplicate", "Move
+  Group", "Turn Group", "Ungroup".
 
 Open in A2: the user's hands-on test of the bar and handles; workplane grid;
 drop-to-plane; FreeCAD's transform snapping (0.1 mm default) could follow

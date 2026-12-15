@@ -1,0 +1,132 @@
+"""Building actions, shared by the action bar and the toolbar commands.
+
+Hole, Group, Ungroup and Duplicate: each is one undo step, keeps the view in
+step (a hole looks see-through, a copy keeps its colour, parts come back into
+view when a group is split) and leaves the result selected, so the action bar
+follows it. The document work itself is in roles and placement (GUI-free).
+"""
+import contextlib
+
+import FreeCADGui
+
+import FreeCAD
+from freecad.kids import placement, roles
+
+HOLE_TRANSPARENCY = 70      # percent: a hole is a ghost of a shape, never colour alone
+
+_VIEW_PROPS = ("ShapeColor", "Transparency", "Visibility")
+
+
+def show_role(obj):
+    """Make a hole look see-through and a solid look solid."""
+    vo = getattr(obj, "ViewObject", None)
+    if vo is not None:
+        vo.Transparency = HOLE_TRANSPARENCY if roles.role_of(obj) == roles.HOLE else 0
+
+
+def _select(objects):
+    FreeCADGui.Selection.clearSelection()
+    for obj in objects:
+        FreeCADGui.Selection.addSelection(obj)
+
+
+@contextlib.contextmanager
+def _step(doc, name):
+    doc.openTransaction(name)
+    try:
+        yield
+    except Exception:
+        doc.abortTransaction()
+        doc.recompute()
+        raise
+    doc.commitTransaction()
+
+
+def is_hole(obj):
+    return roles.role_of(obj) == roles.HOLE
+
+
+def set_hole(objects, hole):
+    """Make every object a hole (True) or a solid (False)."""
+    if not objects:
+        return
+    doc = objects[0].Document
+    with _step(doc, "Hole" if hole else "Solid"):
+        for obj in objects:
+            roles.ensure_role(obj, roles.HOLE if hole else roles.SOLID)
+            show_role(obj)
+        doc.recompute()
+
+
+def toggle_hole(objects):
+    """Holes become solids; otherwise everything becomes a hole."""
+    set_hole(objects, not all(is_hole(o) for o in objects))
+
+
+def group(objects):
+    """Join the shapes, cutting out the holes. Returns the group, or None."""
+    if len(objects) < 2:
+        return None
+    doc = objects[0].Document
+    solids = [o for o in objects if not is_hole(o)]
+    if not solids:
+        FreeCAD.Console.PrintWarning("A group needs at least one solid shape.\n")
+        return None
+    with _step(doc, "Group"):
+        result = roles.group(doc, objects)
+        result.Label = "Group"                    # FreeCAD numbers repeats: Group001
+        vo = getattr(result, "ViewObject", None)
+        first = getattr(solids[0], "ViewObject", None)
+        if vo is not None and first is not None:
+            vo.ShapeColor = first.ShapeColor      # the group takes its first solid's colour
+            vo.Transparency = 0
+        for obj in objects:                       # parts live on inside the group
+            if getattr(obj, "ViewObject", None) is not None:
+                obj.ViewObject.Visibility = False
+    _select([result])
+    return result
+
+
+def can_ungroup(obj):
+    from freecad.kids import tiers
+    return obj.TypeId in tiers.GROUPS
+
+
+def ungroup(objects):
+    """Split groups back into their parts. Returns the parts."""
+    groups = [o for o in objects if can_ungroup(o)]
+    if not groups:
+        return []
+    doc = groups[0].Document
+    parts = []
+    with _step(doc, "Ungroup"):
+        for g in groups:
+            for part in roles.ungroup(doc, g):
+                if getattr(part, "ViewObject", None) is not None:
+                    part.ViewObject.Visibility = True
+                    show_role(part)
+                parts.append(part)
+        doc.recompute()
+    _select(parts)
+    return parts
+
+
+def duplicate(objects):
+    """Copy each shape (a group with all its parts) beside itself."""
+    if not objects:
+        return []
+    doc = objects[0].Document
+    copies = []
+    with _step(doc, "Duplicate"):
+        for obj in objects:
+            copy = placement.duplicate(doc, obj)
+            for a, b in placement.pairs(obj, copy):
+                va, vb = getattr(a, "ViewObject", None), getattr(b, "ViewObject", None)
+                if va is None or vb is None:
+                    continue
+                for prop in _VIEW_PROPS:
+                    with contextlib.suppress(Exception):
+                        setattr(vb, prop, getattr(va, prop))
+            copies.append(copy)
+    _select(copies)
+    return copies

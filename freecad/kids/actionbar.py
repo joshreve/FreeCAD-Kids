@@ -3,13 +3,17 @@
 Select one shape and a small bar appears beside it in the 3D view:
 
 - **Move**: FreeCAD's own transform tool (arrows to slide, rings to turn),
-  plus X / Y / Z boxes giving the shape's centre: one reference point for
-  every shape, whatever its own origin. **Numbers** shows or hides FreeCAD's
-  panel of exact values (remembered). Then **Done**.
+  plus X / Y / Z boxes giving the shape's centre (one reference point for
+  every shape, whatever its own origin) and Turn X / Y / Z in degrees (the
+  shape turns about its middle; one on the floor stays on it). **Numbers**
+  shows or hides FreeCAD's panel of exact values (remembered). Then **Done**.
 - **Resize**: arrows on the shape's sides (freecad.kids.resize), a snap
   choice, a box per size, the shape's other numbers (a cone's Top, a tower's
   Sides, how far round a cylinder or ring goes), and **Done**.
 - **Colour**: a grid of named colours.
+- **Hole** (pressed = a hole, shown see-through), **Duplicate** (a copy beside
+  it), **Ungroup** for a group. With several shapes selected: **Group**, Hole,
+  Duplicate.
 
 Every box is clicked and typed into: Enter applies it exactly (one undo
 step), Esc puts the number back, Done keeps a number typed but not Entered.
@@ -27,7 +31,7 @@ import FreeCADGui
 from PySide6 import QtCore, QtGui, QtWidgets
 
 import FreeCAD
-from freecad.kids import colours, resize, sizing
+from freecad.kids import build, colours, resize, sizing
 
 ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")
 PREFS = resize.PREFS
@@ -100,7 +104,7 @@ class NumberField(QtWidgets.QLineEdit):
         self.setValidator(v)
 
     def show_value(self, value):
-        self.shown = round(value, 2)
+        self.shown = round(value, 2) + 0.0          # + 0.0: never show "-0"
         text = "%g" % self.shown
         if not self.hasFocus() and self.text() != text:   # also mends a half-typed box
             self.setText(text)
@@ -191,6 +195,12 @@ class ActionBar(QtWidgets.QFrame):
         self.resize_btn = _button("Resize", "resize.svg")
         self.colour_btn = _button("Colour")
         self.colour_btn.setIconSize(QtCore.QSize(28, 28))
+        self.hole_btn = _button("Hole", "hole.svg", checkable=True)   # pressed = a hole
+        self.hole_btn.setToolTip("A hole cuts itself out of the shapes it is grouped with")
+        self.duplicate_btn = _button("Duplicate", "duplicate.svg")
+        self.group_btn = _button("Group", "group.svg")
+        self.group_btn.setToolTip("Join the selected shapes, cutting out any holes")
+        self.ungroup_btn = _button("Ungroup", "ungroup.svg")
         self.numbers_btn = _button("Numbers", checkable=True)
         self.snap_label = QtWidgets.QLabel("Snap")
         self.snap = QtWidgets.QComboBox()
@@ -204,7 +214,8 @@ class ActionBar(QtWidgets.QFrame):
         self.sizes_lay.setSpacing(4)
         self.fields = {}
         self.done_btn = _button("Done")
-        for w in (self.move_btn, self.resize_btn, self.colour_btn, self.numbers_btn,
+        for w in (self.move_btn, self.resize_btn, self.colour_btn, self.hole_btn,
+                  self.duplicate_btn, self.group_btn, self.ungroup_btn, self.numbers_btn,
                   self.snap_label, self.snap, self.sizes, self.done_btn):
             lay.addWidget(w)
         self.hide()
@@ -235,6 +246,7 @@ class Controller(QtCore.QObject):
         super().__init__()
         self.mode = IDLE
         self.obj = None
+        self.many = []
         self.bar = None
         self.view = None
         self.gl = None
@@ -260,15 +272,18 @@ class Controller(QtCore.QObject):
 
     # -- state ------------------------------------------------------------------
 
-    def _selected(self):
-        sel = FreeCADGui.Selection.getSelection()
-        if len(sel) != 1 or not hasattr(sel[0], "Shape"):
-            return None
-        return sel[0]
+    def _selection(self):
+        return [o for o in FreeCADGui.Selection.getSelection() if hasattr(o, "Shape")]
+
+    def _targets(self):
+        """What the bar acts on: the one shape, or the several selected."""
+        return [self.obj] if self.obj is not None else list(self.many)
 
     def sync(self):
         """Match the bar to the selection."""
-        obj = self._selected()
+        sel = self._selection()
+        obj = sel[0] if len(sel) == 1 else None
+        self.many = sel if len(sel) > 1 else []
         if obj is not self.obj:
             if self.mode == RESIZING:
                 self.end_resize()
@@ -295,6 +310,10 @@ class Controller(QtCore.QObject):
             self.bar.move_btn.clicked.connect(self.start_move)
             self.bar.resize_btn.clicked.connect(self.start_resize)
             self.bar.colour_btn.clicked.connect(self.pick_colour)
+            self.bar.hole_btn.clicked.connect(self._hole_clicked)
+            self.bar.duplicate_btn.clicked.connect(lambda: build.duplicate(self._targets()))
+            self.bar.group_btn.clicked.connect(lambda: build.group(list(self.many)))
+            self.bar.ungroup_btn.clicked.connect(lambda: build.ungroup(self._targets()))
             self.bar.numbers_btn.toggled.connect(self._numbers_toggled)
             self.bar.done_btn.clicked.connect(self.done)
             self.bar.snap.currentIndexChanged.connect(
@@ -304,19 +323,25 @@ class Controller(QtCore.QObject):
         bar = self.bar
         if bar is None:
             return
-        if self.obj is None and self.mode == IDLE:
+        targets = self._targets()
+        if not targets and self.mode == IDLE:
             bar.hide()
             return
         idle = self.mode == IDLE
-        bar.move_btn.setVisible(idle)
-        bar.resize_btn.setVisible(idle)
-        bar.resize_btn.setEnabled(sizing.can_resize(self.obj) if self.obj else False)
+        one = idle and self.obj is not None
+        bar.move_btn.setVisible(one)
+        bar.resize_btn.setVisible(one and sizing.can_resize(self.obj))
+        bar.hole_btn.setVisible(idle)
+        bar.hole_btn.setChecked(bool(targets) and all(build.is_hole(o) for o in targets))
+        bar.duplicate_btn.setVisible(idle)
+        bar.group_btn.setVisible(idle and len(self.many) > 1)
+        bar.ungroup_btn.setVisible(idle and any(build.can_ungroup(o) for o in targets))
         bar.numbers_btn.setVisible(self.mode == MOVING)
         bar.snap_label.setVisible(self.mode == RESIZING)
         bar.snap.setVisible(self.mode == RESIZING)
         bar.sizes.setVisible(not idle)
-        bar.colour_btn.setVisible(idle)
-        if idle and self.obj is not None:
+        bar.colour_btn.setVisible(one)
+        if one:
             bar.colour_btn.setIcon(_swatch_icon(colours.current(self.obj)))
         bar.done_btn.setVisible(not idle)
         if self.mode == RESIZING:
@@ -333,10 +358,13 @@ class Controller(QtCore.QObject):
 
     def _place(self):
         """Beside the shape's outline on screen, kept inside the view."""
-        if self.bar is None or not self.bar.isVisible() or self.obj is None:
+        targets = self._targets()
+        if self.bar is None or not self.bar.isVisible() or not targets:
             return
         try:
-            box = self.obj.Shape.BoundBox
+            box = FreeCAD.BoundBox()
+            for o in targets:
+                box.add(o.Shape.BoundBox)
         except Exception:
             return
         pts = [self.maths.to_qt(FreeCAD.Vector(x, y, z))
@@ -439,14 +467,21 @@ class Controller(QtCore.QObject):
         return numbers
 
     def _position_numbers(self):
-        """Where the shape's centre is: one reference point for every shape."""
+        """Where the shape's centre is (one reference point for every shape),
+        and how far it is turned about each axis."""
         obj = self.obj
         return [Number("pos:" + a, a.upper(), "mm",
                        read=lambda a=a: getattr(sizing.centre(obj), a),
                        write=lambda v, a=a: self._undoable(
                            "Move " + obj.Label, lambda: sizing.set_centre(obj, a, v)),
                        lowest=-100000.0)
-                for a in "xyz"]
+                for a in "xyz"] + [
+            Number("turn:" + a, "Turn " + a.upper(), "°",
+                   read=lambda a=a: sizing.angles(obj)[a],
+                   write=lambda v, a=a: self._undoable(
+                       "Turn " + obj.Label, lambda: sizing.set_angle(obj, a, v)),
+                   lowest=-360.0)
+            for a in "xyz"]
 
     def _undoable(self, name, change):
         doc = self.obj.Document
@@ -532,6 +567,12 @@ class Controller(QtCore.QObject):
     def _return_focus(self):
         if self.gl is not None:
             self.gl.setFocus()
+
+    # -- building ---------------------------------------------------------------
+
+    def _hole_clicked(self, on):
+        build.set_hole(self._targets(), bool(on))
+        self._update()
 
     # -- colour -----------------------------------------------------------------
 

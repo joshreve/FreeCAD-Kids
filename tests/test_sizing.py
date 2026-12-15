@@ -230,3 +230,31 @@ def test_an_egg_from_stock_freecad_can_be_widened(doc):
     assert sizing.set_length(obj, width, 30) == pytest.approx(30)
     assert obj.Radius3.Value == pytest.approx(15)
     assert obj.Radius2.Value == pytest.approx(8)
+
+
+@pytest.mark.parametrize("axis", ["x", "y", "z"])
+def test_typing_an_angle_turns_the_shape_about_its_middle(doc, axis):
+    obj = placement.create(doc, catalog.BY_KEY["Box"], at=(10, 0))
+    obj.Length = 30
+    doc.recompute()
+    before = bbox.tight(obj.Shape)
+    assert sizing.set_angle(obj, axis, 30) == pytest.approx(30)
+    after = bbox.tight(obj.Shape)
+    assert sizing.angles(obj)[axis] == pytest.approx(30)
+    assert after.Center.x == pytest.approx(before.Center.x, abs=1e-6)
+    assert after.Center.y == pytest.approx(before.Center.y, abs=1e-6)
+    assert after.ZMin == pytest.approx(0.0, abs=1e-6)   # was on the floor, still is
+    assert obj.Shape.Volume == pytest.approx(30 * 20 * 20)
+
+
+def test_angles_combine_and_a_lifted_shape_turns_in_the_air(doc):
+    obj = placement.create(doc, catalog.BY_KEY["Box"], at=(0, 0))
+    sizing.set_centre(obj, "z", 50)
+    sizing.set_angle(obj, "z", 45)
+    sizing.set_angle(obj, "x", 20)
+    a = sizing.angles(obj)
+    assert (a["x"], a["y"], a["z"]) == pytest.approx((20, 0, 45))
+    assert bbox.tight(obj.Shape).Center.z == pytest.approx(50, abs=1e-6)
+    assert sizing.set_angle(obj, "x", 0) == pytest.approx(0)
+    assert sizing.set_angle(obj, "z", 0) == pytest.approx(0, abs=1e-9)
+    assert obj.Placement.Rotation.isIdentity(1e-9)

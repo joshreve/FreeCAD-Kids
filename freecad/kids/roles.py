@@ -77,6 +77,11 @@ def ungroup(doc, obj):
     else:
         return [obj]
 
+    # A group's Placement applies on top of its parts' (moving a group moves
+    # only the group). Hand it down, or the parts jump back when it goes.
+    if not obj.Placement.isIdentity():
+        for child in children:
+            child.Placement = obj.Placement.multiply(child.Placement)
     doc.removeObject(obj.Name)
     doc.recompute()
     return children

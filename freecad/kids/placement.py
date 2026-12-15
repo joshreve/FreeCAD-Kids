@@ -92,3 +92,35 @@ def create(doc, shape, at=None, grid=GRID):
     rest_on_ground(obj, at, grid)
     doc.recompute()
     return obj
+
+
+def duplicate(doc, obj, gap=GAP):
+    """Copy a shape, or a whole group with its parts, and set the copy beside it.
+
+    The copy is an ordinary ``copyObject``: native types, the same parameters
+    and roles. It goes ``gap`` mm to the right (+x) of the original, on the
+    same floor. The caller owns the transaction. Returns the copy.
+    """
+    copy = doc.copyObject(obj, True)
+    width = bbox.tight(obj.Shape).XLength
+    moved = copy.Placement
+    moved.Base = moved.Base + FreeCAD.Vector(width + gap, 0, 0)
+    copy.Placement = moved
+    doc.recompute()
+    return copy
+
+
+def pairs(original, copy):
+    """(original, copy) for an object and every part under it, in step.
+
+    Walks the boolean tree kids mode builds (Part::Cut, Part::MultiFuse), so
+    view settings such as colour can follow the copy.
+    """
+    yield original, copy
+    if original.TypeId == "Part::Cut" and copy.TypeId == "Part::Cut":
+        for a, b in ((original.Base, copy.Base), (original.Tool, copy.Tool)):
+            if a is not None and b is not None:
+                yield from pairs(a, b)
+    elif original.TypeId == "Part::MultiFuse" and copy.TypeId == "Part::MultiFuse":
+        for a, b in zip(original.Shapes, copy.Shapes, strict=False):
+            yield from pairs(a, b)
