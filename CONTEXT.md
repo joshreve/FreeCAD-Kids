@@ -145,7 +145,7 @@ GUI test runs must use `-u`/`-s` scratch configs: FreeCAD writes `user.cfg` even
 ### A1 status: functionally complete, verified in the 26.3 GUI
 
 - `catalog.py`: the 8 level-2 shapes (Box, Cylinder, Ball, Cone, Ring, Roof,
-  Pyramid, Hexagon), all **native** Part primitives at Tinkercad's 20 mm. Roof
+  Pyramid, Polygon Prism; later Cup, Egg), all **native** Part primitives at Tinkercad's 20 mm. Roof
   and Pyramid are `Part::Wedge`s stood up by a Placement rotation. `Part::Tube`
   is excluded because it is a Python feature. `tiers.PRIMITIVES` derives from
   the catalog.
@@ -218,7 +218,7 @@ measures in the own frame and carries the box out (exact for quarter turns).
 - Colour: 12 named colours (tooltips; the current one shows pressed). Sets
   `ViewObject.ShapeColor`; one undo step ("Colour Box"), undo verified.
 - Shape settings on the Resize bar: Cone **Top** (diameter; Radius2, nudged off
-  equal-to-bottom, which OCCT rejects), Prism **Sides** 3–12, Cylinder and
+  equal-to-bottom, which OCCT rejects), Prism **Sides** 3–12 (shelf tile renamed Hexagon → Polygon Prism, key `Prism`), Cylinder and
   Torus **Angle** 10–360° (half pipe, arch).
 - Shelf: **Cup** (a Part::Cone wider at the top) and **Egg** (Part::Ellipsoid,
   Length/Width/Height handles). Oval ring deferred: no native type.

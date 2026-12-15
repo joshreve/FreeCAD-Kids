@@ -56,8 +56,9 @@ SHAPES = (
           {"Xmin": 0, "Xmax": _S, "Ymin": 0, "Ymax": _S, "Zmin": 0, "Zmax": _S,
            "X2min": _S / 2, "X2max": _S / 2, "Z2min": _S / 2, "Z2max": _S / 2},
           rotation=_STAND_UP, tip="A pyramid with a square bottom"),
-    Shape("Hexagon", "Hexagon", "Part::Prism",
-          {"Polygon": 6, "Circumradius": _S / 2, "Height": _S}, tip="A six-sided tower"),
+    Shape("Prism", "Polygon Prism", "Part::Prism",
+          {"Polygon": 6, "Circumradius": _S / 2, "Height": _S},
+          tip="A tower with flat sides: 3 to 12 of them"),
     # A cone the other way up and cut short: a frustum. Any cone can become one
     # by changing its Top size, so this is a starting point, not a new type.
     Shape("Cup", "Cup", "Part::Cone",

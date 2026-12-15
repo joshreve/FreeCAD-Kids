@@ -179,7 +179,7 @@ def test_a_cone_top_can_be_any_width(doc, key):
 
 
 def test_a_tower_can_have_three_to_twelve_sides(doc):
-    obj = placement.create(doc, catalog.BY_KEY["Hexagon"], at=(0, 0))
+    obj = placement.create(doc, catalog.BY_KEY["Prism"], at=(0, 0))
     sides = _setting("Part::Prism", "sides")
     for want, expect in ((3, 3), (8, 8), (4.6, 5), (2, 3), (20, 12)):
         assert sizing.set_setting(obj, sides, want) == expect
