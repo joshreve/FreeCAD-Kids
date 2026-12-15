@@ -52,6 +52,8 @@ freecad/kids/
   resize.py     The 3D arrow size handles (Coin drawing + Qt event filter).
   colours.py    The named colour palette.
   build.py      Hole / Group / Ungroup / Duplicate for bar and toolbar (GUI side).
+  workplane.py  Floor grid layout (size, spacing, lines). GUI-free.
+  grid.py       Draws the floor grid in every 3D view while Kids is on.
   actionbar.py  The floating Move / Resize / Colour / Done bar beside the selection.
   shelf.py      The Shapes dock.
   commands.py   Thin GUI wrappers. No behaviour.
@@ -104,7 +106,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **156 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **166 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -243,6 +245,17 @@ measures in the own frame and carries the box out (exact for quarter turns).
 - GUI probe: all of the above; undo "Hole", "Group", "Duplicate", "Move
   Group", "Turn Group", "Ungroup".
 
-Open in A2: the user's hands-on test of the bar and handles; workplane grid;
+**Workplane grid (2026-12-14):** Coin lines just under z = 0 in every 3D
+view (searched by node name "KidsGrid"; pivy wrappers can't be compared with
+==, so a view's grid is found with `root.findChild(node)`). Unpickable, so
+clicks reach shapes. Fine lines follow `SnapMM` (at least 1 mm, dropped past
+250 per direction), strong every 10 mm, X red / Y green axes. Plate 200 mm,
+growing in 50 mm steps to keep 20 mm beyond the build. A 500 ms timer keeps it
+current and adds it to new views. Grid button (checkable `Kids_Grid`, pref
+`ShowGrid`). Shelf click-to-place now snaps to `SnapMM` too. Nothing goes
+into the document. GUI probe: layout follows snap and growth, bare-floor pick
+returns None, toggle off/on, second document, gone after leaving Kids.
+
+Open in A2: the user's hands-on test of the bar and handles;
 drop-to-plane; FreeCAD's transform snapping (0.1 mm default) could follow
 `SnapMM`.

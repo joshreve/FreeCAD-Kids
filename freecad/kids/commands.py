@@ -10,7 +10,7 @@ ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")
 
 SHAPE_COMMANDS = [shape.command for shape in catalog.SHAPES]
 BUILD_COMMANDS = ["Kids_Move", "Kids_Resize", "Kids_ToggleHole", "Kids_Duplicate", "Kids_Group",
-                  "Kids_Ungroup"]
+                  "Kids_Ungroup", "Kids_Grid"]
 
 
 def add_shape(shape, at=None):
@@ -20,9 +20,11 @@ def add_shape(shape, at=None):
     next free spot. One undo step. The new shape is left selected.
     """
     document = FreeCAD.ActiveDocument or FreeCAD.newDocument()
+    from freecad.kids import resize
     document.openTransaction("Add %s" % shape.label)
     try:
-        obj = placement.create(document, shape, at=at)
+        # A clicked spot snaps to the same step as the floor grid's fine lines.
+        obj = placement.create(document, shape, at=at, grid=resize.snap_step())
     finally:
         document.commitTransaction()
     FreeCADGui.Selection.clearSelection()
@@ -160,6 +162,26 @@ class _Ungroup:
         build.ungroup(FreeCADGui.Selection.getSelection())
 
 
+class _Grid:
+    """Show or hide the floor grid. Remembered between sessions."""
+
+    def GetResources(self):
+        from freecad.kids import grid
+        return {
+            "MenuText": "Grid",
+            "ToolTip": "Show or hide the grid on the floor",
+            "Pixmap": os.path.join(ICONS, "grid.svg"),
+            "Checkable": grid.shown(),
+        }
+
+    def IsActive(self):
+        return True
+
+    def Activated(self, checked=None):
+        from freecad.kids import grid
+        grid.set_shown(not grid.shown() if checked is None else bool(checked))
+
+
 def register():
     """Idempotent: FreeCAD calls Initialize once, but reloads happen in dev."""
     for shape in catalog.SHAPES:
@@ -170,3 +192,4 @@ def register():
     FreeCADGui.addCommand("Kids_Duplicate", _Duplicate())
     FreeCADGui.addCommand("Kids_Group", _Group())
     FreeCADGui.addCommand("Kids_Ungroup", _Ungroup())
+    FreeCADGui.addCommand("Kids_Grid", _Grid())
