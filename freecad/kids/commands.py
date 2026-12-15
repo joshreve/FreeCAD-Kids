@@ -10,7 +10,7 @@ ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")
 
 SHAPE_COMMANDS = [shape.command for shape in catalog.SHAPES]
 BUILD_COMMANDS = ["Kids_Move", "Kids_Resize", "Kids_ToggleHole", "Kids_Duplicate", "Kids_Group",
-                  "Kids_Ungroup", "Kids_Grid"]
+                  "Kids_Ungroup", "Kids_Drop", "Kids_Grid"]
 
 
 def add_shape(shape, at=None):
@@ -162,6 +162,21 @@ class _Ungroup:
         build.ungroup(FreeCADGui.Selection.getSelection())
 
 
+class _Drop:
+    def GetResources(self):
+        return {
+            "MenuText": "Drop to floor",
+            "ToolTip": "Put the selected shapes down on the floor",
+            "Pixmap": os.path.join(ICONS, "drop.svg"),
+        }
+
+    def IsActive(self):
+        return bool(FreeCADGui.Selection.getSelection())
+
+    def Activated(self):
+        build.drop([o for o in FreeCADGui.Selection.getSelection() if hasattr(o, "Shape")])
+
+
 class _Grid:
     """Show or hide the floor grid. Remembered between sessions."""
 
@@ -192,4 +207,5 @@ def register():
     FreeCADGui.addCommand("Kids_Duplicate", _Duplicate())
     FreeCADGui.addCommand("Kids_Group", _Group())
     FreeCADGui.addCommand("Kids_Ungroup", _Ungroup())
+    FreeCADGui.addCommand("Kids_Drop", _Drop())
     FreeCADGui.addCommand("Kids_Grid", _Grid())

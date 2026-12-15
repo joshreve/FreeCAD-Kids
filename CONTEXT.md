@@ -106,7 +106,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **166 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **171 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -209,9 +209,11 @@ centre position, and a stock-FreeCAD egg (Radius3 = 0).
 
 **Bounding boxes: use `bbox.tight()` / `bbox.local()`.** The quick `BoundBox`
 pads curves (a 25 mm ring reads 27) and is lopsided on an ellipsoid (an egg at
-x = 0 reads -16 .. 8). `optimalBoundingBox()` is right in the shape's own frame
-but off by up to 0.07 mm on a moved or turned ellipsoid (26.3). `bbox.tight`
-measures in the own frame and carries the box out (exact for quarter turns).
+x = 0 reads -16 .. 8). Plain `optimalBoundingBox()` measures the **display
+mesh** once a shape has been drawn: up to 0.08 mm off on a turned egg in the
+GUI, exact in headless tests (which is how it hid). `optimalBoundingBox(False)`
+ignores the mesh and is exact (1e-7 mm on 100 random turns). `bbox` always
+passes False; it also carries the own-frame box out per axis where it can.
 
 **Second A2 round (user feedback 2026-12-13):**
 - Resize handles are 3D arrows (shaft + cone), FreeCAD's axis colours by world
@@ -256,6 +258,16 @@ current and adds it to new views. Grid button (checkable `Kids_Grid`, pref
 into the document. GUI probe: layout follows snap and growth, bare-floor pick
 returns None, toggle off/on, second document, gone after leaving Kids.
 
-Open in A2: the user's hands-on test of the bar and handles;
-drop-to-plane; FreeCAD's transform snapping (0.1 mm default) could follow
+**Drop to floor (2026-12-15):** `placement.drop` moves a shape straight
+down (or up, if sunk) until its lowest point is at z = 0; x, y and the turn
+are kept; a group drops whole. `build.drop` makes one "Drop to floor" step,
+or none if everything is already down. The bar shows **Drop** only while a
+selected shape is off the floor; the timer re-checks when a shape's quick box
+changes, so it reappears after undo or a move in FreeCAD's tool. Also the
+`Kids_Drop` toolbar/menu command. GUI probe: lifted turned egg, sunk box +
+lifted cylinder together, undo, toolbar command, no empty undo step. The probe
+caught the display-mesh bbox error above.
+
+Open in A2: the user's hands-on test of the bar and handles; Align; Mirror;
+FreeCAD's transform snapping (0.1 mm default) could follow
 `SnapMM`.

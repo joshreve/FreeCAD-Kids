@@ -14,6 +14,8 @@ Select one shape and a small bar appears beside it in the 3D view:
 - **Hole** (pressed = a hole, shown see-through), **Duplicate** (a copy beside
   it), **Ungroup** for a group. With several shapes selected: **Group**, Hole,
   Duplicate.
+- **Drop**, only while a selected shape is off the floor (lifted, or sunk
+  into it): puts each one straight down onto the floor.
 
 Every box is clicked and typed into: Enter applies it exactly (one undo
 step), Esc puts the number back, Done keeps a number typed but not Entered.
@@ -201,6 +203,8 @@ class ActionBar(QtWidgets.QFrame):
         self.group_btn = _button("Group", "group.svg")
         self.group_btn.setToolTip("Join the selected shapes, cutting out any holes")
         self.ungroup_btn = _button("Ungroup", "ungroup.svg")
+        self.drop_btn = _button("Drop", "drop.svg")
+        self.drop_btn.setToolTip("Put the shape down on the floor")
         self.numbers_btn = _button("Numbers", checkable=True)
         self.snap_label = QtWidgets.QLabel("Snap")
         self.snap = QtWidgets.QComboBox()
@@ -215,7 +219,8 @@ class ActionBar(QtWidgets.QFrame):
         self.fields = {}
         self.done_btn = _button("Done")
         for w in (self.move_btn, self.resize_btn, self.colour_btn, self.hole_btn,
-                  self.duplicate_btn, self.group_btn, self.ungroup_btn, self.numbers_btn,
+                  self.duplicate_btn, self.group_btn, self.ungroup_btn, self.drop_btn,
+                  self.numbers_btn,
                   self.snap_label, self.snap, self.sizes, self.done_btn):
             lay.addWidget(w)
         self.hide()
@@ -252,6 +257,7 @@ class Controller(QtCore.QObject):
         self.gl = None
         self.handles = None
         self._hide_tasks_until = 0.0
+        self._drop_seen = None      # what the Drop button was last worked out for
         self.timer = QtCore.QTimer(self)
         self.timer.timeout.connect(self._tick)
         self.timer.start(100)
@@ -314,6 +320,7 @@ class Controller(QtCore.QObject):
             self.bar.duplicate_btn.clicked.connect(lambda: build.duplicate(self._targets()))
             self.bar.group_btn.clicked.connect(lambda: build.group(list(self.many)))
             self.bar.ungroup_btn.clicked.connect(lambda: build.ungroup(self._targets()))
+            self.bar.drop_btn.clicked.connect(self._drop_clicked)
             self.bar.numbers_btn.toggled.connect(self._numbers_toggled)
             self.bar.done_btn.clicked.connect(self.done)
             self.bar.snap.currentIndexChanged.connect(
@@ -336,6 +343,8 @@ class Controller(QtCore.QObject):
         bar.duplicate_btn.setVisible(idle)
         bar.group_btn.setVisible(idle and len(self.many) > 1)
         bar.ungroup_btn.setVisible(idle and any(build.can_ungroup(o) for o in targets))
+        self._drop_seen = None
+        self._check_drop()
         bar.numbers_btn.setVisible(self.mode == MOVING)
         bar.snap_label.setVisible(self.mode == RESIZING)
         bar.snap.setVisible(self.mode == RESIZING)
@@ -390,6 +399,8 @@ class Controller(QtCore.QObject):
             self._apply_numbers()
         if self.mode != IDLE:
             self._show_numbers(from_tick=True)  # catches drags in FreeCAD's tool, undo
+        elif self.bar is not None and self.bar.isVisible():
+            self._check_drop()                  # catches undo, and moves from elsewhere
         self._place()
 
     # -- move -------------------------------------------------------------------
@@ -569,6 +580,38 @@ class Controller(QtCore.QObject):
             self.gl.setFocus()
 
     # -- building ---------------------------------------------------------------
+
+    def _check_drop(self):
+        """Show Drop only while a selected shape is off the floor.
+
+        The careful floor check measures the shape, so it runs again only when
+        a shape's quick box changes (it moved, turned, was resized or undone).
+        """
+        bar = self.bar
+        targets = self._targets()
+        if bar is None:
+            return
+        if self.mode != IDLE or not targets:
+            bar.drop_btn.setVisible(False)
+            return
+        try:
+            seen = tuple((o.Name, str(o.Shape.BoundBox)) for o in targets)
+        except Exception:
+            return
+        if seen == self._drop_seen:
+            return
+        self._drop_seen = seen
+        try:
+            wanted = build.can_drop(targets)
+        except Exception:
+            wanted = False
+        if bar.drop_btn.isHidden() == wanted:
+            bar.drop_btn.setVisible(wanted)
+            bar.adjustSize()
+
+    def _drop_clicked(self):
+        build.drop(self._targets())
+        self._update()
 
     def _hole_clicked(self, on):
         build.set_hole(self._targets(), bool(on))

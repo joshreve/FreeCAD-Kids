@@ -4,13 +4,15 @@ Two FreeCAD boxes fall short:
 
 - ``Shape.BoundBox`` is quick but padded on curves (a 25 mm ring reads 27)
   and lopsided on an ellipsoid (an egg at x = 0 reads -16 .. 8).
-- ``Shape.optimalBoundingBox()`` is tight in the shape's own frame, but on a
-  moved or turned ellipsoid it can be off by about 0.07 mm (measured on 26.3).
+- ``Shape.optimalBoundingBox()`` with no arguments measures the display mesh
+  once the shape has been drawn, and is then off by up to about 0.08 mm on a
+  turned egg (measured on 26.3). Called as ``optimalBoundingBox(False)`` it
+  ignores the mesh and is exact (to 1e-7 mm on 100 randomly turned eggs).
 
-So: measure in the shape's own frame, then carry the box into the world, axis
-by axis. That is exact wherever the turn keeps a world axis on one of the
-shape's own axes: all three for quarter turns, z for a shape only spun about
-z. Other axes fall back to FreeCAD's tight box.
+So: always ``optimalBoundingBox(False)``. The shape is measured in its own
+frame and carried into the world axis by axis wherever the turn keeps a world
+axis on one of the shape's own axes (quarter turns; z for a shape spun about
+z), which is cheaper; other axes are measured in the world.
 
 No FreeCADGui here.
 """
@@ -34,7 +36,7 @@ def local(shape):
     """Tight box in the shape's own frame (before its Placement)."""
     copy = shape.copy()
     copy.Placement = FreeCAD.Placement()
-    return copy.optimalBoundingBox()
+    return copy.optimalBoundingBox(False)     # False: not the display mesh
 
 
 def tight(shape):
@@ -49,7 +51,7 @@ def tight(shape):
     picks = [_unit_axis(r) for r in rows]
     box = local(shape)
     own = ((box.XMin, box.XMax), (box.YMin, box.YMax), (box.ZMin, box.ZMax))
-    world = shape.optimalBoundingBox() if None in picks else None
+    world = shape.optimalBoundingBox(False) if None in picks else None
     base = placement.Base
     ranges = []
     for i, pick in enumerate(picks):

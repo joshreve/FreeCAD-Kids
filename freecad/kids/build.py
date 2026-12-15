@@ -1,6 +1,6 @@
 """Building actions, shared by the action bar and the toolbar commands.
 
-Hole, Group, Ungroup and Duplicate: each is one undo step, keeps the view in
+Hole, Group, Ungroup, Duplicate and Drop: each is one undo step, keeps the view in
 step (a hole looks see-through, a copy keeps its colour, parts come back into
 view when a group is split) and leaves the result selected, so the action bar
 follows it. The document work itself is in roles and placement (GUI-free).
@@ -109,6 +109,23 @@ def ungroup(objects):
         doc.recompute()
     _select(parts)
     return parts
+
+
+def can_drop(objects):
+    """True if any of the shapes is off the floor (above it or sunk into it)."""
+    return any(not placement.on_floor(o) for o in objects)
+
+
+def drop(objects):
+    """Put each shape down on the floor, straight down (or up). One undo step,
+    and none at all when everything is already on the floor."""
+    lifted = [o for o in objects if not placement.on_floor(o)]
+    if not lifted:
+        return []
+    with _step(lifted[0].Document, "Drop to floor"):
+        for obj in lifted:
+            placement.drop(obj)
+    return lifted
 
 
 def duplicate(objects):

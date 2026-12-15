@@ -94,6 +94,32 @@ def create(doc, shape, at=None, grid=GRID):
     return obj
 
 
+#: Closer than this to the floor counts as on it (mm).
+ON_FLOOR = 1e-6
+
+
+def on_floor(obj):
+    """True when the shape's lowest point is on the floor (z = 0)."""
+    return abs(bbox.tight(obj.Shape).ZMin) <= ON_FLOOR
+
+
+def drop(obj):
+    """Move obj straight up or down so its lowest point is on the floor.
+
+    Only z changes: the shape keeps where it is across the floor and how it
+    is turned. A shape sunk into the floor comes up. Returns True if it moved.
+    The caller owns the transaction.
+    """
+    zmin = bbox.tight(obj.Shape).ZMin
+    if abs(zmin) <= ON_FLOOR:
+        return False
+    moved = obj.Placement
+    moved.Base = moved.Base + FreeCAD.Vector(0, 0, -zmin)
+    obj.Placement = moved
+    obj.Document.recompute()
+    return True
+
+
 def duplicate(doc, obj, gap=GAP):
     """Copy a shape, or a whole group with its parts, and set the copy beside it.
 
