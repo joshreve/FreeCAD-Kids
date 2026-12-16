@@ -55,6 +55,7 @@ freecad/kids/
   outline.py    Draw & Lift document side: constrained sketch + Part::Extrusion.
   draw.py       Draw & Lift GUI: click corners on the floor (Draw tile).
   outline_edit.py  Dots to drag a drawing's corners and bend its sides.
+  letters.py    Words: font outlines in a Block-constrained sketch, lifted.
   blocks.py     Blocks document side: 10 mm boxes, fused; ray -> cell maths.
   blocktool.py  Blocks GUI: click to add and stack, right-click to take away.
   resize.py     The 3D arrow size handles (Coin drawing + Qt event filter).
@@ -114,7 +115,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **370 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **387 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -408,3 +409,25 @@ level-1 Blocks-only shelf is A4 (shell and modes). A 100-block fuse
 recomputes in about 0.3 s. GUI probe: floor block, join, colour kept through
 the wrap, stack, right-click removal, far click starts a new build, undo
 then build again, Esc selects, resume.
+
+**A3c letters (2026-12-16).** Draft's ShapeString is a Python feature, so
+words are drawn once by FreeCAD's own font reader (`Part.makeWireString`, C++)
+into a `Sketcher::SketchObject`: line segments and B-splines, each held by
+Sketcher's **Block** constraint, so the sketch is `FullyConstrained` (what
+Sketcher's own Block tool gives), then lifted by a `Part::Extrusion` (one
+solid per letter part, in one compound). The text, letter size and font file
+name are JSON in the hidden `KidsText` on the sketch, trusted only while the
+sketch holds exactly Block-constrained curves; the file needs no font to
+reopen. Font search: addon `resources/fonts`, the FreeCAD bundle's
+matplotlib DejaVu Sans Bold (found on 26.3), then OS fonts. Shelf tile
+**Letters** ("ABC", 10 mm, lifted 3 mm). Resize offers Size (the y extent;
+redraws the letters at size x factor, an exact scale about their corner)
+and Height, plus a **Words** text box on the bar (one undo step "Change
+letters"; the Label follows the words unless renamed; an empty entry is
+refused and the bar's tip says why until the next typed value). Mirror is not
+offered (words would read backwards; `own_symmetry` is None since the
+sketch has no KidsOutline), nor Outline/Spin. Gotcha: import `Part` inside
+the function, or ruff's import sort puts it above `FreeCAD`. A typed Height
+of 6 lands at 5.9999996 (tight-box tolerance on B-spline faces); the box
+shows 6. GUI probe: tile, sketch hidden, fields Words/Size/Height, words
+typed, empty refused, size 20, undo back to "ABC".

@@ -9,8 +9,12 @@ import pytest
 import FreeCAD
 from freecad.kids import bbox, catalog, placement, sizing, tiers
 
-CASES = [(shape, handle) for shape in catalog.SHAPES
-         for handle in sizing.HANDLES[shape.type_id]]
+
+def _handles(shape):
+    return sizing.TEXT_HANDLES if shape.text else sizing.HANDLES[shape.type_id]
+
+
+CASES = [(shape, handle) for shape in catalog.SHAPES for handle in _handles(shape)]
 
 
 def _ids(case):
@@ -61,7 +65,8 @@ def test_resizing_keeps_the_shape_on_the_floor_and_native(doc, case):
     sizing.resize(obj, handle, start, pull=7.0)
     assert bbox.tight(obj.Shape).ZMin == pytest.approx(0.0, abs=1e-6)
     assert obj.TypeId == shape.type_id
-    assert obj.Shape.isValid() and len(obj.Shape.Solids) == 1
+    assert obj.Shape.isValid()
+    assert len(obj.Shape.Solids) == (len(shape.text["text"]) if shape.text else 1)
     assert tiers.classify(obj) == tiers.NATIVE
     assert not hasattr(obj, "Proxy")
 

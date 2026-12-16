@@ -42,7 +42,7 @@ import FreeCADGui
 from PySide6 import QtCore, QtGui, QtWidgets
 
 import FreeCAD
-from freecad.kids import align, build, colours, outline, resize, sizing
+from freecad.kids import align, build, colours, letters, outline, resize, sizing
 
 ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")
 PREFS = resize.PREFS
@@ -94,6 +94,7 @@ class Number:
     write: object           # (float) -> None, makes its own undo step
     lowest: float = 0.0
     whole: bool = False
+    text: bool = False      # words (letters), not a number
 
 
 class NumberField(QtWidgets.QLineEdit):
@@ -107,8 +108,13 @@ class NumberField(QtWidgets.QLineEdit):
         self.key = number.key
         self.shown = None
         self.setFocusPolicy(QtCore.Qt.ClickFocus)   # typing only after a click
-        self.setAlignment(QtCore.Qt.AlignRight)
         self.setMinimumHeight(36)
+        if number.text:
+            from freecad.kids import letters
+            self.setMaxLength(letters.MAX_CHARS)
+            self.setFixedWidth(QtGui.QFontMetrics(self.font()).horizontalAdvance("M" * 10) + 16)
+            return
+        self.setAlignment(QtCore.Qt.AlignRight)
         self.setFixedWidth(QtGui.QFontMetrics(self.font()).horizontalAdvance("00000.00") + 16)
         v = QtGui.QDoubleValidator(number.lowest, 100000.0, 0 if number.whole else 2, self)
         v.setNotation(QtGui.QDoubleValidator.StandardNotation)
@@ -116,8 +122,12 @@ class NumberField(QtWidgets.QLineEdit):
         self.setValidator(v)
 
     def show_value(self, value):
-        self.shown = round(value, 2) + 0.0          # + 0.0: never show "-0"
-        text = "%g" % self.shown
+        if self.number.text:
+            self.shown = value
+            text = value
+        else:
+            self.shown = round(value, 2) + 0.0      # + 0.0: never show "-0"
+            text = "%g" % self.shown
         if not self.hasFocus() and self.text() != text:   # also mends a half-typed box
             self.setText(text)
 
@@ -616,7 +626,14 @@ class Controller(QtCore.QObject):
 
     def _size_numbers(self):
         obj, handles = self.obj, self.handles
-        numbers = [Number("size:" + h.key, h.label, "mm",
+        numbers = []
+        if letters.is_text(obj):
+            numbers.append(Number(
+                "text:words", "Words", "", read=lambda: letters.text_of(obj) or "",
+                write=lambda v: self._undoable("Change letters",
+                                               lambda: letters.set_text(obj, v)),
+                text=True))
+        numbers += [Number("size:" + h.key, h.label, "mm",
                           read=lambda h=h: sizing.length(obj, h),
                           write=lambda v, h=h: handles.set_size(h.key, v),
                           lowest=sizing.MIN_SIZE)
@@ -686,7 +703,9 @@ class Controller(QtCore.QObject):
         changed = False
         for field in self.bar.fields.values():
             try:
-                value = round(field.number.read(), 2)
+                value = field.number.read()
+                if not field.number.text:
+                    value = round(value, 2)
             except Exception:
                 return
             changed |= value != field.shown
@@ -699,6 +718,10 @@ class Controller(QtCore.QObject):
     def _typed(self, field):
         if self.mode == IDLE or self.bar is None or field.key not in self.bar.fields:
             return
+        self.bar.tip.setVisible(self.mode == OUTLINE)   # an old "why not" is done with
+        if field.number.text:
+            self._typed_words(field)
+            return
         try:
             value = float(field.text())
         except ValueError:
@@ -709,6 +732,21 @@ class Controller(QtCore.QObject):
             except Exception as exc:
                 FreeCAD.Console.PrintError("Kids: %r\n" % (exc,))
         field.shown = None                          # force the real value back in
+        field.clearFocus()
+        self._show_numbers()
+        self._return_focus()
+
+    def _typed_words(self, field):
+        words = field.text()
+        if words != field.shown:
+            try:
+                field.number.write(words)
+            except ValueError as exc:               # why not, for the child to read
+                self.bar.tip.setText(str(exc))
+                self.bar.tip.setVisible(True)
+            except Exception as exc:
+                FreeCAD.Console.PrintError("Kids: %r\n" % (exc,))
+        field.shown = None                          # force the real words back in
         field.clearFocus()
         self._show_numbers()
         self._return_focus()

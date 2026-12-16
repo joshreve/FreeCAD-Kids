@@ -39,7 +39,7 @@ def _turn(obj, axis, degrees, lift=0.0):
     obj.Document.recompute()
 
 
-@pytest.mark.parametrize("key", [s.key for s in catalog.SHAPES])
+@pytest.mark.parametrize("key", [s.key for s in catalog.SHAPES if not s.text])  # words: not offered
 @pytest.mark.parametrize("axis", ["x", "y", "z"])
 def test_every_shelf_shape_mirrors_exactly_when_turned(doc, key, axis):
     obj = placement.create(doc, catalog.BY_KEY[key], at=(0, 0))

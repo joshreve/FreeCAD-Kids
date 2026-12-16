@@ -2,7 +2,8 @@
 
 Every entry is a **native** Part primitive with ordinary parameters, so a
 placed shape is indistinguishable from one made in the Part workbench. Some
-entries are ready-made **outlines** instead (A3c): a fully constrained sketch
+entries are ready-made **outlines** instead (A3c), and one is words
+(freecad.kids.letters): a fully constrained sketch
 lifted or spun (freecad.kids.outline), reshaped afterwards like any drawing. Shapes
 FreeCAD only offers as Python features (``Part::Tube``, for one) are left out
 on purpose: opened without this addon, a Python feature goes silently frozen.
@@ -31,6 +32,9 @@ class Shape:
     #: optionally "bulges", "rounds", "height" (lifted) or "gap" (spun), and
     #: "size": scale it so its bigger side across the floor is exactly that.
     outline: dict = None
+    #: Words instead (freecad.kids.letters): "text", "size" (letter height),
+    #: "height" (how high they are lifted).
+    text: dict = None
 
     @property
     def command(self):
@@ -106,6 +110,9 @@ SHAPES = (
           outline={"corners": [(0, 0), (_S * 0.15, 0), (_S * 0.15, _S), (0, _S)],
                    "gap": _S * 0.35},
           tip="A tube, round with a hole through it. Change the hole with Gap"),
+    Shape("Text", "Letters", "Part::Extrusion",
+          text={"text": "ABC", "size": _S / 2, "height": _S * 0.15},
+          tip="Letters and numbers. Type your own words in Resize"),
 )
 
 BY_KEY = {s.key: s for s in SHAPES}

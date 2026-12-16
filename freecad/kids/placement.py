@@ -72,7 +72,12 @@ def create(doc, shape, at=None, grid=GRID):
     ``at`` is the (x, y) the child clicked; None means the next free spot.
     The caller owns the transaction.
     """
-    if shape.outline is not None:
+    if shape.text is not None:
+        from freecad.kids import letters
+        t = shape.text
+        obj = letters.make(doc, t["text"], t.get("size", letters.SIZE),
+                           t.get("height", letters.LIFT), shape.key)
+    elif shape.outline is not None:
         from freecad.kids import outline
         obj = outline.preset(doc, shape.outline, shape.key, shape.label)
     else:

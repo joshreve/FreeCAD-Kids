@@ -15,9 +15,9 @@ LEVEL2 = catalog.shapes_for_level(2)
 ICONS = os.path.join(os.path.dirname(catalog.__file__), "resources", "icons")
 
 
-def test_level_2_offers_fifteen_shapes_with_unique_keys():
-    assert len(LEVEL2) == 15                  # 10 primitives, 5 ready-made outlines
-    assert len({s.key for s in LEVEL2}) == 15
+def test_level_2_offers_sixteen_shapes_with_unique_keys():
+    assert len(LEVEL2) == 16                  # 10 primitives, 5 ready-made outlines, letters
+    assert len({s.key for s in LEVEL2}) == 16
 
 
 @pytest.mark.parametrize("shape", catalog.SHAPES, ids=lambda s: s.key)
@@ -34,7 +34,8 @@ def test_no_shelf_shape_is_a_python_feature():
 def test_shape_rests_on_the_ground_where_it_was_clicked(doc, shape):
     obj = placement.create(doc, shape, at=(30.4, -12.6))
     assert obj.TypeId == shape.type_id
-    assert obj.Shape.isValid() and len(obj.Shape.Solids) == 1
+    assert obj.Shape.isValid()
+    assert len(obj.Shape.Solids) == (len(shape.text["text"]) if shape.text else 1)
     box = bbox.tight(obj.Shape)   # the quick box is lopsided on an egg
     assert box.ZMin == pytest.approx(0.0, abs=1e-6)
     # Centred on the click, snapped to whole millimetres.
@@ -128,7 +129,7 @@ def test_every_shelf_shape_reopens_native_and_parametric_without_the_addon(
 
     assert set(objs) == set(made)
     sketches = [ln.split(" ") for ln in lines if ln.startswith("SK ")]
-    assert len(sketches) == sum(1 for s in made.values() if s.outline)
+    assert len(sketches) == sum(1 for s in made.values() if s.outline or s.text)
     assert all(sk[2] == "Up-to-date" and sk[3] == "1" for sk in sketches)
     for name, shape in made.items():
         _, _, type_id, state, role, volume, has_proxy = objs[name]

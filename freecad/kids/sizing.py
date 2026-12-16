@@ -22,7 +22,7 @@ The shape stays the same native primitive with ordinary parameters.
 from dataclasses import dataclass
 
 import FreeCAD
-from freecad.kids import bbox, outline
+from freecad.kids import bbox, letters, outline
 
 MIN_SIZE = 1.0      # mm: no side may shrink below this
 
@@ -39,6 +39,7 @@ _X, _Y, _Z = "x", "y", "z"
 _WEDGE_X = ("Xmin", "Xmax", "X2min", "X2max")
 _WEDGE_Z = ("Zmin", "Zmax", "Z2min", "Z2max")
 _OUTLINE = "outline:"
+_TEXT = "text:size"
 
 #: Handles per native type. A Part::Wedge is built along its own +Y; the
 #: shelf stands it up, so its Y handle is the one that points at the sky.
@@ -75,6 +76,12 @@ HANDLES = {
 }
 
 
+#: Words (freecad.kids.letters): one Size, the letters' height, which makes
+#: them bigger all over (they are redrawn at the new size), and the lift.
+TEXT_HANDLES = (Handle("size", "Size", _Y, (_TEXT,)),
+                Handle("height", "Height", _Z, ("LengthFwd",)))
+
+
 @dataclass(frozen=True)
 class Setting:
     """One more number a shape offers besides its sizes: a cone's top, a
@@ -104,6 +111,8 @@ _UNIT = {_X: FreeCAD.Vector(1, 0, 0), _Y: FreeCAD.Vector(0, 1, 0), _Z: FreeCAD.V
 
 
 def _param(obj, name):
+    if name == _TEXT:
+        return letters.size_of(obj)
     if name.startswith(_OUTLINE):
         return outline.editable(obj)
     value = getattr(obj, name)
@@ -111,7 +120,9 @@ def _param(obj, name):
 
 
 def _set_param(obj, name, start, factor):
-    if name.startswith(_OUTLINE):
+    if name == _TEXT:
+        letters.set_size(obj, start * factor)
+    elif name.startswith(_OUTLINE):
         outline.write(outline.sketch_of(obj), outline.scaled(start, name[len(_OUTLINE):], factor))
     else:
         setattr(obj, name, start * factor)
@@ -120,6 +131,8 @@ def _set_param(obj, name, start, factor):
 def handles_for(obj):
     """The size handles a shape offers; empty if it cannot be resized here."""
     type_id = getattr(obj, "TypeId", None)
+    if letters.is_text(obj):
+        return TEXT_HANDLES
     if type_id in outline.DRAWN and outline.editable(obj) is None:
         return ()       # someone else's extrusion, or an outline reshaped in Sketcher
     return HANDLES.get(type_id, ())
