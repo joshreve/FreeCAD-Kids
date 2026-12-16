@@ -102,9 +102,17 @@ class Shelf(QtWidgets.QDockWidget):
         font.setPointSizeF(font.pointSizeF() * 1.2)
         self.hint.setFont(font)
         layout.addWidget(self.hint)
-        self.grid = QtWidgets.QGridLayout()
-        layout.addLayout(self.grid)
-        layout.addStretch(1)
+        # The tiles scroll under the hint: more shapes than fit a short screen.
+        tiles = QtWidgets.QWidget()
+        self.grid = QtWidgets.QGridLayout(tiles)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setAlignment(QtCore.Qt.AlignTop)
+        self.scroll = QtWidgets.QScrollArea(body)
+        self.scroll.setWidget(tiles)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        layout.addWidget(self.scroll, 1)
         self.setWidget(body)
 
         self.tiles = {}
@@ -145,7 +153,7 @@ class Shelf(QtWidgets.QDockWidget):
         return tile
 
     def _tile(self, label, icon, tip):
-        tile = QtWidgets.QToolButton(self)
+        tile = QtWidgets.QToolButton()
         tile.setText(label)
         tile.setIcon(QtGui.QIcon(os.path.join(ICONS, icon)))
         tile.setIconSize(QtCore.QSize(ICON, ICON))

@@ -45,7 +45,8 @@ freecad/kids/
   tiers.py      Classifies every object: NATIVE / FOREIGN / SCAFFOLDING.
                 Scaffolding suppression is a hard requirement, not polish.
   shell.py      UI takeover. HIGHEST-RISK FILE IN THE PROJECT.
-  catalog.py    The shelf's shapes. placement.py: resting them on the ground.
+  catalog.py    The shelf's shapes (primitives and ready-made outlines).
+                placement.py: resting them on the ground.
   sizing.py     Resize maths: pull a side by d, the far side moves d; shape
                 settings (Top, Sides, Angle); centre position. GUI-free.
   bbox.py       Tight bounding boxes. Use it, not BoundBox / optimalBoundingBox.
@@ -60,7 +61,7 @@ freecad/kids/
   workplane.py  Floor grid layout (size, spacing, lines). GUI-free.
   grid.py       Draws the floor grid in every 3D view while Kids is on.
   actionbar.py  The floating Move / Resize / Colour / Done bar beside the selection.
-  shelf.py      The Shapes dock.
+  shelf.py      The Shapes dock (scrolls; Draw tile last).
   commands.py   Thin GUI wrappers. No behaviour.
   init_gui.py   Workbench registration; classname must match package.xml.
 ```
@@ -111,7 +112,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **277 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **356 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -349,7 +350,7 @@ only while the sketch's vertices still match it: reshape it in Sketcher and
 kids mode stops offering outline handles/settings (Move still works).
 Resize stretches corners; curves and roundings don't stretch linearly, so
 `sizing.resize` measures and corrects (<= 4 passes) and puts the near side
-back from the measured box. Spin: `outline.spin` replaces the extrusion with
+back from the measured box (A3c replaced the passes with a solver, below). Spin: `outline.spin` replaces the extrusion with
 a `Part::Revolution` (Source = the same sketch, Axis +y through the origin,
 Placement `STAND_UP` = 90 deg about x), the outline's left edge on the axis,
 centred where the drawing was, on the floor; `outline.lift` goes back.
@@ -364,3 +365,19 @@ refused and the tip says why), **Spin** / **Lift** buttons (colour kept, one
 step). Gotchas: importing FreeCAD in a plain script removes an earlier
 `import math` from its namespace; a GUI probe must pump events between
 clicking a number box and typing, or the text lands beside the old number.
+
+**A3c outline shapes on the shelf (2026-12-15).** Star, Heart, Arrow,
+Rounded Box (Extrusions) and Tube (a Revolution with a gap) are catalog
+entries with an `outline` spec (corners, bulges, rounds, height, size, and
+gap for a spun one). `placement.create` hands them to `outline.preset`,
+which scales the outline uniformly, then `reshape`s it so its measured
+extents are exactly `size` (20 mm), and spins it if the spec has a gap. They
+are ordinary drawings afterwards: outline handles, Round / Gap / Angle,
+Spin / Lift, Mirror all apply. The sketch is named `<Key>Outline`
+("Outline" for a hand drawing); `add_shape` hides it after placing.
+Resize of an outline parameter now uses `sizing._solve_stretch` (secant in a
+bracket, bisection fallback, 40 iterations, 1e-7) because the Heart's curved
+sides did not reach the asked length in 4 correction passes. The shelf
+tiles are in a `QScrollArea`: 15 tiles plus Draw no longer fit a laptop
+screen. GUI probe: each preset 20 mm on the floor, sketch hidden, undo names
+"Add Star" ... "Add Tube"; shelf scrolls to the Draw tile.

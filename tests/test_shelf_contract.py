@@ -15,9 +15,9 @@ LEVEL2 = catalog.shapes_for_level(2)
 ICONS = os.path.join(os.path.dirname(catalog.__file__), "resources", "icons")
 
 
-def test_level_2_offers_ten_shapes_with_unique_keys():
-    assert len(LEVEL2) == 10
-    assert len({s.key for s in LEVEL2}) == 10
+def test_level_2_offers_fifteen_shapes_with_unique_keys():
+    assert len(LEVEL2) == 15                  # 10 primitives, 5 ready-made outlines
+    assert len({s.key for s in LEVEL2}) == 15
 
 
 @pytest.mark.parametrize("shape", catalog.SHAPES, ids=lambda s: s.key)
@@ -87,18 +87,29 @@ READER = r'''
 import sys
 import FreeCAD
 d = FreeCAD.openDocument(sys.argv[1])
-for o in d.Objects:
+solids = [o for o in d.Objects if o.TypeId != "Sketcher::SketchObject"]
+for o in solids:
     print("OBJ", o.Name, o.TypeId, "|".join(o.State) or "-", getattr(o, "KidsRole", "-"),
           round(o.Shape.Volume, 3), int(hasattr(o, "Proxy")))
-# Still parametric in a stranger's FreeCAD: drive each object's first parameter.
+for o in d.Objects:
+    if o.TypeId == "Sketcher::SketchObject":
+        print("SK", o.Name, "|".join(o.State) or "-", int(o.FullyConstrained))
+# Still parametric in a stranger's FreeCAD: drive each object's first parameter
+# (a spun outline: its sketch's x dimensions, pushing it further out).
 first = {"Part::Box": "Height", "Part::Cylinder": "Height", "Part::Sphere": "Radius",
          "Part::Cone": "Height", "Part::Torus": "Radius1", "Part::Wedge": "Ymax",
-         "Part::Prism": "Height", "Part::Ellipsoid": "Radius1"}
-for o in d.Objects:
+         "Part::Prism": "Height", "Part::Ellipsoid": "Radius1", "Part::Extrusion": "LengthFwd"}
+for o in solids:
+    if o.TypeId == "Part::Revolution":
+        sk = o.Source
+        for n, c in enumerate(sk.Constraints):
+            if c.Type == "DistanceX":
+                sk.setDatum(n, FreeCAD.Units.Quantity("%g mm" % (c.Value * 1.5)))
+        continue
     p = first[o.TypeId]
     setattr(o, p, getattr(o, p).Value * 1.5)
 d.recompute()
-for o in d.Objects:
+for o in solids:
     print("RE", o.Name, "|".join(o.State) or "-", round(o.Shape.Volume, 3), int(o.Shape.isValid()))
 '''
 
@@ -116,6 +127,9 @@ def test_every_shelf_shape_reopens_native_and_parametric_without_the_addon(
     re = {p[1]: p for p in (ln.split(" ") for ln in lines if ln.startswith("RE "))}
 
     assert set(objs) == set(made)
+    sketches = [ln.split(" ") for ln in lines if ln.startswith("SK ")]
+    assert len(sketches) == sum(1 for s in made.values() if s.outline)
+    assert all(sk[2] == "Up-to-date" and sk[3] == "1" for sk in sketches)
     for name, shape in made.items():
         _, _, type_id, state, role, volume, has_proxy = objs[name]
         assert type_id == shape.type_id

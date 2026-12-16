@@ -310,16 +310,9 @@ def resize(obj, handle, start, pull, step=1.0):
     new_low = low * factor
     if any(n.startswith(_OUTLINE) for n in handle.params):
         # A drawn outline's curves and roundings do not stretch exactly with
-        # its corners: measure, and correct the stretch until it is exact.
-        obj.Document.recompute()
-        for _ in range(4):
-            got_low, got_high = _span(local_box(obj), handle.axis)
-            if abs((got_high - got_low) - new) < 1e-7:
-                break
-            factor *= new / (got_high - got_low)
-            for name, value in start.params.items():
-                _set_param(obj, name, value, factor)
-            obj.Document.recompute()
+        # its corners (a circle cannot be squashed): find the stretch that
+        # gives exactly the length asked for.
+        _solve_stretch(obj, handle, start, factor, new)
         new_low = _span(local_box(obj), handle.axis)[0]
 
     # Put the near side back where it was.
@@ -332,6 +325,46 @@ def resize(obj, handle, start, pull, step=1.0):
     # Never into or off the floor: the lowest point stays where it was.
     _keep_on(obj, start.zmin)
     return new
+
+
+def _solve_stretch(obj, handle, start, factor, target, tol=1e-7):
+    """Set the outline's stretch so its length along the handle is ``target``.
+    The length grows with the stretch, so: secant steps, kept inside a
+    bracket, falling back to halving it."""
+    def length_at(f):
+        for name, value in start.params.items():
+            _set_param(obj, name, value, f)
+        obj.Document.recompute()
+        lo, hi = _span(local_box(obj), handle.axis)
+        return hi - lo
+
+    f0, l0 = 1.0, length(obj, handle) if factor == 1.0 else None
+    f1, l1 = factor, length_at(factor)
+    if l0 is None:
+        f0, l0 = f1, l1
+    lo_f = hi_f = None                           # a bracket round the answer
+    for f, val in ((f0, l0), (f1, l1)):
+        if val < target:
+            lo_f = f if lo_f is None else max(lo_f, f)
+        else:
+            hi_f = f if hi_f is None else min(hi_f, f)
+    for _ in range(40):
+        if abs(l1 - target) < tol:
+            return
+        if l1 < target:
+            lo_f = f1 if lo_f is None else max(lo_f, f1)
+        else:
+            hi_f = f1 if hi_f is None else min(hi_f, f1)
+        if abs(l1 - l0) > 1e-12 and f1 != f0:
+            f2 = f1 + (target - l1) * (f1 - f0) / (l1 - l0)
+        else:
+            f2 = f1 * target / l1
+        if lo_f is not None and hi_f is not None and not (lo_f < f2 < hi_f):
+            f2 = (lo_f + hi_f) / 2
+        elif f2 <= 0:
+            f2 = f1 / 2
+        f0, l0 = f1, l1
+        f1, l1 = f2, length_at(f2)
 
 
 def set_length(obj, handle, value):

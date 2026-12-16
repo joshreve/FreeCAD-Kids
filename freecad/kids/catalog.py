@@ -1,12 +1,15 @@
 """What each level's shelf offers.
 
 Every entry is a **native** Part primitive with ordinary parameters, so a
-placed shape is indistinguishable from one made in the Part workbench. Shapes
+placed shape is indistinguishable from one made in the Part workbench. Some
+entries are ready-made **outlines** instead (A3c): a fully constrained sketch
+lifted or spun (freecad.kids.outline), reshaped afterwards like any drawing. Shapes
 FreeCAD only offers as Python features (``Part::Tube``, for one) are left out
 on purpose: opened without this addon, a Python feature goes silently frozen.
 
 No FreeCADGui here; the shelf, the menu commands and the tests all read this.
 """
+import math
 from dataclasses import dataclass, field
 
 #: Tinkercad's default footprint, so shapes arrive at a size worth handling.
@@ -24,6 +27,10 @@ class Shape:
     rotation: tuple = None
     levels: frozenset = frozenset({2})
     tip: str = ""
+    #: A ready-made outline instead of params: corners (anticlockwise), and
+    #: optionally "bulges", "rounds", "height" (lifted) or "gap" (spun), and
+    #: "size": scale it so its bigger side across the floor is exactly that.
+    outline: dict = None
 
     @property
     def command(self):
@@ -36,6 +43,15 @@ class Shape:
 
 _S = SIZE
 _STAND_UP = ((1, 0, 0), 90)
+
+def _star(points=5, outer=_S / 2, inner=_S / 5):
+    corners = []
+    for k in range(2 * points):
+        r = outer if k % 2 == 0 else inner
+        a = math.pi / 2 + k * math.pi / points
+        corners.append((round(_S / 2 + r * math.cos(a), 6), round(_S / 2 + r * math.sin(a), 6)))
+    return corners
+
 
 SHAPES = (
     Shape("Box", "Box", "Part::Box",
@@ -68,6 +84,28 @@ SHAPES = (
     Shape("Egg", "Egg", "Part::Ellipsoid",
           {"Radius1": _S * 0.6, "Radius2": _S * 0.4, "Radius3": _S * 0.4},
           tip="An egg, or any oval ball"),
+    # Ready-made outlines (A3c). Each is a drawing: Outline moves its corners
+    # and bends its sides, Spin and Lift work, Round rounds it.
+    Shape("Star", "Star", "Part::Extrusion",
+          outline={"corners": _star(), "height": _S / 4, "size": _S},
+          tip="A star. Pull its points about with Outline"),
+    Shape("Heart", "Heart", "Part::Extrusion",
+          outline={"corners": [(_S / 2, 0), (_S, _S * 0.45), (_S / 2, _S * 0.7), (0, _S * 0.45)],
+                   "bulges": [0, _S * 0.27, _S * 0.27, 0], "height": _S / 4, "size": _S},
+          tip="A heart"),
+    Shape("Arrow", "Arrow", "Part::Extrusion",
+          outline={"corners": [(0, _S * 0.3), (_S * 0.6, _S * 0.3), (_S * 0.6, 0), (_S, _S / 2),
+                               (_S * 0.6, _S), (_S * 0.6, _S * 0.7), (0, _S * 0.7)],
+                   "height": _S / 4},
+          tip="An arrow"),
+    Shape("RoundedBox", "Rounded Box", "Part::Extrusion",
+          outline={"corners": [(0, 0), (_S, 0), (_S, _S), (0, _S)], "rounds": [_S / 5] * 4,
+                   "height": _S},
+          tip="A box with round corners. Change how round in Resize"),
+    Shape("Tube", "Tube", "Part::Revolution",
+          outline={"corners": [(0, 0), (_S * 0.15, 0), (_S * 0.15, _S), (0, _S)],
+                   "gap": _S * 0.35},
+          tip="A tube, round with a hole through it. Change the hole with Gap"),
 )
 
 BY_KEY = {s.key: s for s in SHAPES}

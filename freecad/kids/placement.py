@@ -72,8 +72,12 @@ def create(doc, shape, at=None, grid=GRID):
     ``at`` is the (x, y) the child clicked; None means the next free spot.
     The caller owns the transaction.
     """
-    obj = doc.addObject(shape.type_id, shape.key)
-    obj.Label = shape.label
+    if shape.outline is not None:
+        from freecad.kids import outline
+        obj = outline.preset(doc, shape.outline, shape.key, shape.label)
+    else:
+        obj = doc.addObject(shape.type_id, shape.key)
+        obj.Label = shape.label
     for name, value in shape.params.items():
         setattr(obj, name, value)
     if shape.rotation:

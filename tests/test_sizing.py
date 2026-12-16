@@ -46,7 +46,8 @@ def test_pulling_a_side_moves_only_that_side(doc, case):
     new = sizing.resize(obj, handle, start, pull=6.0, step=1.0)
     near1, far1 = _world_span(obj, handle)
     assert new == pytest.approx(sizing.length(obj, handle), abs=1e-6)
-    assert far1 - near1 == pytest.approx(far0 - near0 + 6.0, abs=0.05)
+    # The new length snaps to whole mm (a star starts at 19.02 mm wide).
+    assert far1 - near1 == pytest.approx(round(far0 - near0 + 6.0), abs=1e-6)
     # The near side stays put, unless the floor rule had to lift a round shape.
     if sizing.axis_direction(obj, handle).z < 0.5:
         assert near1 == pytest.approx(near0, abs=0.05)

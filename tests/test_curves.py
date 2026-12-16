@@ -260,3 +260,37 @@ def test_a_side_dot_sits_on_the_curve_and_dragging_it_sets_the_bulge(doc):
     assert outline.bulge_through(ol, 2, (15, 27.2), 1.0) == pytest.approx(7)   # outward, snapped
     assert outline.bulge_through(ol, 2, (15, 16.0), 1.0) == pytest.approx(-4)  # inward
     assert outline.bulge_through(ol, 2, (15, 20.3), 1.0) == 0.0                # back straight
+
+
+# -- the ready-made outlines on the shelf (A3c) ------------------------------------------------
+
+PRESETS = [s for s in __import__("freecad.kids.catalog", fromlist=["SHAPES"]).SHAPES if s.outline]
+
+
+@pytest.mark.parametrize("shape", PRESETS, ids=lambda s: s.key)
+def test_every_ready_made_outline_is_a_full_drawing(doc, shape):
+    obj = placement.create(doc, shape, at=(0, 0))
+    assert obj.TypeId == shape.type_id and obj.Label == shape.label
+    assert outline.sketch_of(obj).FullyConstrained
+    assert outline.editable(obj) is not None
+    assert obj.Shape.isValid() and len(obj.Shape.Solids) == 1
+    assert sizing.can_resize(obj) and mirror.can_mirror(obj)
+    box = bbox.tight(obj.Shape)
+    assert max(box.XLength, box.YLength) == pytest.approx(20.0)
+
+
+def test_the_tube_is_twenty_across_with_a_hole_through(doc):
+    from freecad.kids import catalog
+    tube = placement.create(doc, catalog.BY_KEY["Tube"], at=(0, 0))
+    assert tube.Shape.Volume == pytest.approx(math.pi * (10 ** 2 - 7 ** 2) * 20, rel=1e-9)
+    assert outline.gap(tube) == pytest.approx(7)
+    centre = bbox.tight(tube.Shape).Center
+    assert not tube.Shape.isInside(FreeCAD.Vector(centre.x, centre.y, 10), 1e-6, True)
+
+
+def test_the_star_has_ten_corners_and_the_heart_two_curves(doc):
+    from freecad.kids import catalog
+    star = placement.create(doc, catalog.BY_KEY["Star"], at=(0, 0))
+    heart = placement.create(doc, catalog.BY_KEY["Heart"], at=(40, 0))
+    assert len(outline.editable(star).corners) == 10
+    assert sum(1 for b in outline.editable(heart).bulges if b) == 2

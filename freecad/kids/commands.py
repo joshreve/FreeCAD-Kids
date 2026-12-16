@@ -25,6 +25,10 @@ def add_shape(shape, at=None):
     try:
         # A clicked spot snaps to the same step as the floor grid's fine lines.
         obj = placement.create(document, shape, at=at, grid=resize.snap_step())
+        from freecad.kids import outline
+        sketch = outline.sketch_of(obj)            # a ready-made outline's sketch
+        if sketch is not None and getattr(sketch, "ViewObject", None) is not None:
+            sketch.ViewObject.Visibility = False
     finally:
         document.commitTransaction()
     FreeCADGui.Selection.clearSelection()

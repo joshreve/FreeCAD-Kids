@@ -483,18 +483,55 @@ def make(doc, world_points, height=LIFT, label="Drawing"):
     pts = tidy(world_points)
     if area(pts) < 0:
         pts.reverse()                             # anticlockwise, as Sketcher likes
-    x0 = min(p[0] for p in pts)
-    y0 = min(p[1] for p in pts)
-    sketch = doc.addObject(SKETCH, "Outline")
+    return make_from(doc, Outline(pts), height, label)
+
+
+def make_from(doc, ol, height=LIFT, label="Drawing", name="Drawing"):
+    """Lift an outline (anticlockwise, in world x, y on the floor), curves and
+    roundings included. Returns the extrusion; the caller owns the transaction."""
+    reason = outline_problem(ol)
+    if reason:
+        raise ValueError(reason)
+    if area(ol.corners) < 0:
+        raise ValueError("An outline must go anticlockwise")
+    poly = polyline(ol)
+    x0 = min(p[0] for p in poly)
+    y0 = min(p[1] for p in poly)
+    own = ol.copy()
+    own.corners = [(x - x0, y - y0) for x, y in ol.corners]
+    sketch = doc.addObject(SKETCH, "Outline" if name == "Drawing" else name + "Outline")
     sketch.Label = label + " outline"
-    write(sketch, Outline([(x - x0, y - y0) for x, y in pts]))
-    lifted = doc.addObject(EXTRUSION, "Drawing")
+    write(sketch, own)
+    lifted = doc.addObject(EXTRUSION, name)
     lifted.Label = label
     _lift_settings(lifted, sketch, height)
     lifted.Placement = FreeCAD.Placement(FreeCAD.Vector(x0, y0, 0), FreeCAD.Rotation())
     roles.ensure_role(lifted, roles.SOLID)
     doc.recompute()
     return lifted
+
+
+def uniform(ol, factor):
+    """The outline made bigger or smaller, every part alike (exact, curves too)."""
+    return Outline([(x * factor, y * factor) for x, y in ol.corners],
+                   [b * factor for b in ol.bulges], [r * factor for r in ol.rounds])
+
+
+def preset(doc, spec, key, label):
+    """A shelf's ready-made outline (catalog.Shape.outline): lifted, or spun
+    when it has a gap. With a "size", it is scaled so its bigger side across
+    the floor is exactly that. Returns the solid, on the floor near the origin."""
+    from freecad.kids import bbox
+    ol = Outline(spec["corners"], spec.get("bulges", []), spec.get("rounds", []))
+    solid = make_from(doc, ol, spec.get("height", LIFT), label, key)
+    if "size" in spec:
+        box = bbox.local(solid.Shape)
+        reshape(solid, uniform(editable(solid), spec["size"] / max(box.XLength, box.YLength)))
+    if "gap" in spec:
+        solid = spin(solid)
+        solid.Label = label
+        set_gap(solid, spec["gap"])
+    return solid
 
 
 def _lift_settings(lifted, sketch, height):
