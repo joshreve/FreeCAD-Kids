@@ -168,8 +168,10 @@ GUI test runs must use `-u`/`-s` scratch configs: FreeCAD writes `user.cfg` even
 - Contract test: `tests/test_shelf_contract.py` reopens all 8 shapes in an
   addon-free FreeCAD as native, `Up-to-date` and still parametric.
 
-Known follow-ups: the Python console and Report view stay visible in kids mode
-and take a third of the screen (A3's shell work). Placement always lands on the
+Known follow-ups: ~~the Python console and Report view stay visible in kids
+mode~~ hidden since A3 (2026-12-15), through the same record and restore as
+the tree; verified: PartDesign -> Kids -> PartDesign exact, exit-in-kids ->
+restart exact, on the scratch profile and a fresh one. Placement always lands on the
 ground, even when the click hits an existing shape (drop-to-plane, still open).
 
 ### A2: direct manipulation, first cut built

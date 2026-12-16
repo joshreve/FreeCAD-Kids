@@ -14,7 +14,8 @@ up for that. Three defences:
    started with ``-u other.cfg`` gets its own record. A shared file let a test
    instance consume, and clear, the record of the user's real session.
 3. **An escape hatch that does not need this module to be healthy** - see
-   ``restore_from_disk``, callable from the Python console.
+   ``restore_from_disk``, callable from the Python console. Kids mode hides
+   the console, but the menus stay: View > Panels > Python console.
 
 Two facts about FreeCAD's workbench switching, measured on 26.3, shape this:
 
@@ -64,8 +65,9 @@ KIDS_TOOLBARS = ("Kids Build",)
 #: objectName of the shelf dock (freecad.kids.shelf).
 SHELF_DOCK = "Kids shelf"
 
-#: Docks kept visible in kids mode, by objectName.
-KEEP_DOCKS = frozenset({"Python console", "Report view", SHELF_DOCK})
+#: Docks kept visible in kids mode, by objectName. The Python console and
+#: Report view go too (A3, 2026-12-15): they took a third of the screen.
+KEEP_DOCKS = frozenset({SHELF_DOCK})
 
 #: What activate() hid and restore() must bring back. None when not in kids mode.
 _hidden = None
@@ -257,7 +259,8 @@ def restore():
 
 
 def restore_from_disk():
-    """Escape hatch. Paste into the Python console if the UI is ever stuck:
+    """Escape hatch. Paste into the Python console (View > Panels > Python
+    console, if kids mode hid it) if the UI is ever stuck:
 
         from freecad.kids.shell import restore_from_disk; restore_from_disk()
     """

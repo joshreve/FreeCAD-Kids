@@ -153,7 +153,7 @@ def test_record_is_persisted_while_in_kids_mode(fc):
     saved = json.loads(FreeCAD.ParamGet(shell._RECORD_GROUP).GetString(shell._RECORD_KEY))
     # PD toolbars were already hidden by FreeCAD before Activated(): not ours.
     assert set(saved["toolbars"]) == set(GLOBAL)
-    assert set(saved["docks"]) == {"Tree view", "Property view"}
+    assert set(saved["docks"]) == {"Tree view", "Property view", "Python console", "Report view"}
 
 
 def test_escape_hatch_after_a_crash(fc, monkeypatch):
