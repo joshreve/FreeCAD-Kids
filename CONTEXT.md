@@ -51,6 +51,8 @@ freecad/kids/
   bbox.py       Tight bounding boxes. Use it, not BoundBox / optimalBoundingBox.
   mirror.py     Mirror by Placement only (each primitive's own symmetry plane).
   align.py      Line shapes up on the selection's edge or centre (GUI-free).
+  outline.py    Draw & Lift document side: constrained sketch + Part::Extrusion.
+  draw.py       Draw & Lift GUI: click corners on the floor (Draw tile).
   resize.py     The 3D arrow size handles (Coin drawing + Qt event filter).
   colours.py    The named colour palette.
   build.py      Hole / Group / Ungroup / Duplicate for bar and toolbar (GUI side).
@@ -108,7 +110,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **226 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **247 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -300,3 +302,37 @@ choices listed, right edges and tops exact, toolbar command, undo.
 Open in A2: the user's hands-on test of the bar and handles;
 FreeCAD's transform snapping (0.1 mm default) could follow
 `SnapMM`.
+
+
+## A3 — new ways to create objects (reordered 2026-12-15)
+
+The plan was reordered: A3 is creation types (A3a outlines, A3b curves and
+spin, A3c outline shapes on the shelf, A3d Blocks); the shell and mode work
+moved to A4. Exception taken first: the Python console and Report view are
+hidden in kids mode (commit 2af7336).
+
+**A3a Draw & Lift, outlines (2026-12-15).** `outline.make` builds a
+`Sketcher::SketchObject` (one line per side, Coincident corners, DistanceX /
+DistanceY of each corner from the origin: `FullyConstrained`) and a
+`Part::Extrusion` (DirMode Normal, Solid) of it, role Solid. Rules: the
+sketch Placement stays identity and corners are stored from the outline's own
+min corner; the extrusion carries the Placement (it applies on top, measured).
+So Move/Turn/Align/Drop/Duplicate work unchanged. Resize: handles
+`outline:x` / `outline:y` scale the corners (rebuilt with `set_points`),
+Height is `LengthFwd`; an extrusion of anything else gets no handles. Mirror:
+the outline is flipped across its own middle as the "own mirror". tiers:
+`LIFTED = ("Part::Extrusion",)`; the consumed sketch is scaffolding.
+`placement.pairs` includes the outline, so a copy's sketch stays hidden.
+GUI (`draw.py`): Draw tile under the shapes. Left clicks put corners (snapped
+to `SnapMM`), consumed so nothing gets selected; other buttons, wheel and
+moves pass through, so the view can be turned while drawing. Only the line
+following the mouse turns red where a corner can't go ("Lines can't
+cross."); the first corner turns green when clicking it would finish. Enter
+finishes, Backspace / right click take a corner back, Esc stops. Finishing
+is one undo step "Draw shape", then Resize starts (Length / Width / Height).
+Gotcha: a QObject event filter can fire during `__init__` (setCursor), so
+set state before installing it. Contract test: a saved drawing reopens in an
+addon-free FreeCAD up to date, fully constrained, and a Sketcher-style
+setDatum plus a new height recompute cleanly. GUI probe: refused crossing
+corner, Backspace, closing hover, exact L-shape, typed height and length,
+Mirror keeps the sketch fully constrained, undo names.

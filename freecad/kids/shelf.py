@@ -9,6 +9,10 @@ One rule covers mouse and keyboard alike:
   cannot point at the ground);
 - Esc, or clicking a different tile, changes your mind.
 
+Below the shapes, the **Draw** tile starts Draw & Lift (freecad.kids.draw):
+click corners on the floor, close the outline, and it lifts into a solid.
+Pressed while drawing; click it again (or Esc) to stop.
+
 Armed state is shown three ways, never by colour alone: the tile stays pressed,
 its label gains an arrow, and the hint above the tiles says what happens next.
 
@@ -107,6 +111,8 @@ class Shelf(QtWidgets.QDockWidget):
         self.level = None
         self.armed = None
         self._listener = None
+        self.drawing = None
+        self.draw_tile = None
         self._escape = QtGui.QShortcut(QtGui.QKeySequence("Esc"), self, self.disarm)
 
     # -- contents -------------------------------------------------------------
@@ -123,26 +129,37 @@ class Shelf(QtWidgets.QDockWidget):
             tile = self._make_tile(shape)
             self.grid.addWidget(tile, index // COLUMNS, index % COLUMNS)
             self.tiles[shape.key] = tile
+        if self.draw_tile is None:
+            self.draw_tile = self._tile("Draw", "draw.svg",
+                                        "Draw an outline on the floor, then lift it up")
+            self.draw_tile.setObjectName("KidsTile_Draw")
+            self.draw_tile.clicked.connect(self.on_draw)
+        rows = (len(shapes) + COLUMNS - 1) // COLUMNS
+        self.grid.addWidget(self.draw_tile, rows, 0, 1, COLUMNS)
         self.level = level
 
     def _make_tile(self, shape):
-        tile = QtWidgets.QToolButton(self)
+        tile = self._tile(shape.label, shape.icon, shape.tip)
         tile.setObjectName("KidsTile_" + shape.key)
-        tile.setText(shape.label)
-        tile.setIcon(QtGui.QIcon(os.path.join(ICONS, shape.icon)))
+        tile.clicked.connect(lambda _checked=False, s=shape: self.on_tile(s))
+        return tile
+
+    def _tile(self, label, icon, tip):
+        tile = QtWidgets.QToolButton(self)
+        tile.setText(label)
+        tile.setIcon(QtGui.QIcon(os.path.join(ICONS, icon)))
         tile.setIconSize(QtCore.QSize(ICON, ICON))
         tile.setToolButtonStyle(QtCore.Qt.ToolButtonTextUnderIcon)
         tile.setMinimumSize(TILE, TILE)
         tile.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
         tile.setCheckable(True)
         tile.setFocusPolicy(QtCore.Qt.StrongFocus)
-        tile.setToolTip(shape.tip)
+        tile.setToolTip(tip)
         font = tile.font()
         font.setPointSizeF(font.pointSizeF() * 1.25)
         tile.setFont(font)
-        tile.setAccessibleName(shape.label)
-        tile.setAccessibleDescription(shape.tip)
-        tile.clicked.connect(lambda _checked=False, s=shape: self.on_tile(s))
+        tile.setAccessibleName(label)
+        tile.setAccessibleDescription(tip)
         return tile
 
     # -- the one rule ----------------------------------------------------------
@@ -152,6 +169,30 @@ class Shelf(QtWidgets.QDockWidget):
             self.place(shape, None)
         else:
             self.arm(shape)
+
+    def on_draw(self):
+        """The Draw tile: start drawing, or stop if already drawing."""
+        if self.drawing is not None:
+            self.disarm()
+            return
+        self.disarm()
+        from freecad.kids import draw
+        if _active_3d_view() is None and FreeCAD.ActiveDocument is None:
+            FreeCAD.newDocument()
+        try:
+            self.drawing = draw.DrawTool(on_hint=self.hint.setText, on_end=self._drawn)
+        except Exception as exc:
+            FreeCAD.Console.PrintError("Kids draw: %r\n" % (exc,))
+            self.drawing = None
+        self.draw_tile.setChecked(self.drawing is not None)
+        self.draw_tile.setText("\u25b6 Draw" if self.drawing else "Draw")
+
+    def _drawn(self, _lifted):
+        self.drawing = None
+        if self.draw_tile is not None:
+            self.draw_tile.setChecked(False)
+            self.draw_tile.setText("Draw")
+        self.hint.setText(HINT_IDLE)
 
     def arm(self, shape):
         self.disarm()
@@ -166,6 +207,8 @@ class Shelf(QtWidgets.QDockWidget):
             )
 
     def disarm(self):
+        if self.drawing is not None:
+            self.drawing.stop()               # calls _drawn
         if self._listener is not None:
             self._listener.detach()
             self._listener = None
