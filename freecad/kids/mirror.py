@@ -62,6 +62,19 @@ def _upright_reflection(degrees):
     return m
 
 
+def _spin_reflection(degrees):
+    """Mirror across the plane through a spun shape's axis (its own y) and the
+    middle of its sweep. The sweep turns the outline (in the xy plane, x out
+    from the axis) about +y, so the middle of it points along
+    (cos h, 0, -sin h) for h = half the angle."""
+    h = math.radians(degrees / 2.0)
+    nx, nz = math.sin(h), math.cos(h)        # normal of that plane
+    m = FreeCAD.Matrix()
+    m.A11, m.A13 = 1 - 2 * nx * nx, -2 * nx * nz
+    m.A31, m.A33 = -2 * nx * nz, 1 - 2 * nz * nz
+    return m
+
+
 def _value(obj, prop):
     v = getattr(obj, prop)
     return getattr(v, "Value", v)
@@ -73,8 +86,11 @@ def own_symmetry(obj):
     but its outline can be flipped to match: see ``mirror``."""
     t = obj.TypeId
     if outline.is_lifted(obj):
-        pts = outline.points(obj.Base)
-        return _reflection(0, (min(p[0] for p in pts) + max(p[0] for p in pts)) / 2.0)
+        if outline.editable(obj) is None:
+            return None
+        return _reflection(0, outline.middle_x(obj))
+    if outline.is_spun(obj):
+        return _spin_reflection(_value(obj, "Angle"))
     if t in _SWEPT:
         return _upright_reflection(_value(obj, _SWEPT[t]) / 2.0)
     if t == "Part::Box":

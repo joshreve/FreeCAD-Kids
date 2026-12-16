@@ -1,0 +1,249 @@
+"""Draw & Lift, A3b: curved sides, rounded corners, and spinning an outline.
+
+Every outline must stay a fully constrained Sketcher sketch with exactly the
+geometry asked for, and a spun one a native Part::Revolution standing on the
+floor, both still working with resize and mirror.
+"""
+import math
+
+import pytest
+
+import FreeCAD
+from freecad.kids import bbox, mirror, outline, placement, sizing, tiers
+from freecad.kids.outline import Outline
+
+SQUARE = [(0, 0), (30, 0), (30, 20), (0, 20)]
+
+
+def _drawing(doc, ol, at=(5, 5)):
+    lifted = outline.make(doc, [(x + at[0], y + at[1]) for x, y in ol.corners])
+    outline.reshape(lifted, Outline(outline.points(lifted.Base), ol.bulges, ol.rounds))
+    return lifted
+
+
+def _face_area(lifted):
+    return lifted.Shape.Volume / lifted.LengthFwd.Value
+
+
+# -- the outline's geometry ----------------------------------------------------------
+
+def test_rounded_corners_are_exact_and_fully_constrained(doc):
+    lifted = _drawing(doc, Outline(SQUARE, rounds=[4] * 4))
+    sk = lifted.Base
+    assert sk.FullyConstrained and sk.solve() == 0
+    assert _face_area(lifted) == pytest.approx(600 - (4 - math.pi) * 16, rel=1e-9)
+    assert bbox.tight(lifted.Shape).XLength == pytest.approx(30)
+    assert sum(1 for g in sk.Geometry if type(g).__name__ == "ArcOfCircle") == 4
+    assert lifted.Shape.isValid()
+
+
+def test_a_curved_side_is_an_exact_arc_and_fully_constrained(doc):
+    # The top side (corner 2 -> 3) bulges out by 5 mm.
+    lifted = _drawing(doc, Outline(SQUARE, bulges=[0, 0, 5, 0]))
+    assert lifted.Base.FullyConstrained
+    chord, s = 30.0, 5.0
+    r = (chord * chord / 4 + s * s) / (2 * s)
+    half = math.asin(chord / 2 / r)
+    segment = r * r * (2 * half - math.sin(2 * half)) / 2
+    assert _face_area(lifted) == pytest.approx(600 + segment, rel=1e-9)
+    assert bbox.tight(lifted.Shape).YLength == pytest.approx(25)
+
+
+def test_a_side_curved_inwards_takes_area_away(doc):
+    lifted = _drawing(doc, Outline(SQUARE, bulges=[-4, 0, 0, 0]))
+    assert lifted.Base.FullyConstrained
+    assert _face_area(lifted) < 600
+
+
+def test_a_rounding_too_big_for_its_corner_fits_itself_in(doc):
+    lifted = _drawing(doc, Outline(SQUARE, rounds=[50] * 4))
+    assert lifted.Shape.isValid() and lifted.Base.FullyConstrained
+    assert bbox.tight(lifted.Shape).YLength == pytest.approx(20)
+
+
+def test_a_curve_that_would_cross_the_outline_is_refused():
+    thin = Outline([(0, 0), (40, 0), (40, 4), (0, 4)], bulges=[-6, 0, 0, 0])   # bottom into top
+    assert "cross" in outline.outline_problem(thin)
+    assert outline.outline_problem(Outline(SQUARE, bulges=[3, 3, 3, 3])) is None
+
+
+def test_the_outline_reads_back_exactly(doc):
+    ol = Outline(SQUARE, bulges=[0, 4, 0, 0], rounds=[3, 0, 0, 2])
+    lifted = _drawing(doc, ol)
+    back = outline.editable(lifted)
+    assert back.bulges == pytest.approx(ol.bulges) and back.rounds == pytest.approx(ol.rounds)
+
+
+def test_an_outline_reshaped_in_sketcher_is_left_to_sketcher(doc):
+    lifted = _drawing(doc, Outline(SQUARE, rounds=[3] * 4))
+    sk = lifted.Base
+    i = next(n for n, c in enumerate(sk.Constraints) if c.Type == "DistanceX" and c.Value > 20)
+    sk.setDatum(i, FreeCAD.Units.Quantity("45 mm"))
+    doc.recompute()
+    assert outline.editable(lifted) is None
+    assert sizing.handles_for(lifted) == () and sizing.settings_for(lifted) == ()
+    assert tiers.classify(lifted) == tiers.NATIVE        # still moved like any shape
+
+
+# -- resize and settings -------------------------------------------------------------------
+
+@pytest.mark.parametrize("key", ["length", "width"])
+def test_a_curved_rounded_drawing_resizes_exactly(doc, key):
+    lifted = _drawing(doc, Outline(SQUARE, bulges=[0, 6, 0, 0], rounds=[0, 0, 0, 4]))
+    p = lifted.Placement
+    p.Rotation = FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), 25)
+    lifted.Placement = p
+    doc.recompute()
+    handle = next(h for h in sizing.handles_for(lifted) if h.key == key)
+    assert sizing.set_length(lifted, handle, 52.5) == pytest.approx(52.5, abs=1e-6)
+    assert lifted.Base.FullyConstrained
+    assert bbox.tight(lifted.Shape).ZMin == pytest.approx(0.0, abs=1e-6)
+
+
+def test_the_round_setting_rounds_every_straight_corner(doc):
+    lifted = _drawing(doc, Outline(SQUARE))
+    centre = bbox.tight(lifted.Shape).Center
+    st = next(s for s in sizing.settings_for(lifted) if s.key == "round")
+    assert sizing.set_setting(lifted, st, 5) == pytest.approx(5)
+    assert _face_area(lifted) == pytest.approx(600 - (4 - math.pi) * 25, rel=1e-9)
+    assert bbox.tight(lifted.Shape).Center.x == pytest.approx(centre.x)     # did not jump
+    assert sizing.set_setting(lifted, st, 0) == pytest.approx(0)
+    assert _face_area(lifted) == pytest.approx(600, rel=1e-9)
+
+
+# -- mirror -----------------------------------------------------------------------------
+
+def _same(a, b):
+    import Part
+    assert a.Volume == pytest.approx(b.Volume, rel=1e-7)
+    for x, y in ((a, b), (b, a)):
+        nodes, _ = x.copy().tessellate(x.BoundBox.DiagonalLength / 3)
+        surface = Part.Compound(y.Faces)
+        pts = [v.Point for v in x.Vertexes] + list(nodes)
+        assert max(surface.distToShape(Part.Vertex(p))[0] for p in pts) < 1e-5
+
+
+@pytest.mark.parametrize("axis", ["x", "y", "z"])
+def test_a_curved_drawing_mirrors_exactly(doc, axis):
+    lifted = _drawing(doc, Outline(SQUARE, bulges=[0, 6, 0, 0], rounds=[0, 0, 0, 4]))
+    p = lifted.Placement
+    p.Rotation = FreeCAD.Rotation(FreeCAD.Vector(1, 2, 3), 35)
+    lifted.Placement = p
+    doc.recompute()
+    want = lifted.Shape.mirror(mirror.middle_of([lifted]), {"x": FreeCAD.Vector(1, 0, 0),
+                               "y": FreeCAD.Vector(0, 1, 0), "z": FreeCAD.Vector(0, 0, 1)}[axis])
+    mirror.mirror([lifted], axis)
+    _same(lifted.Shape, want)
+    assert lifted.Base.FullyConstrained
+
+
+# -- spinning -----------------------------------------------------------------------------
+
+VASE = [(0, 0), (12, 0), (16, 10), (9, 24), (11, 30), (0, 30)]
+
+
+def test_spinning_stands_the_outline_up_round_its_left_edge(doc):
+    lifted = outline.make(doc, [(x + 40, y + 10) for x, y in VASE])
+    centre = bbox.tight(lifted.Shape).Center
+    spun = outline.spin(lifted)
+    assert spun.TypeId == "Part::Revolution" and not hasattr(spun, "Proxy")
+    assert doc.getObject("Drawing") is None                       # replaced, not kept
+    assert spun.Source.FullyConstrained and outline.is_spun(spun)
+    assert spun.Shape.isValid() and len(spun.Shape.Solids) == 1
+    box = bbox.tight(spun.Shape)
+    assert box.ZMin == pytest.approx(0.0, abs=1e-6)
+    assert box.ZLength == pytest.approx(30)                       # the outline's height
+    assert box.XLength == pytest.approx(32) and box.YLength == pytest.approx(32)   # 2 x 16
+    assert (box.Center.x, box.Center.y) == pytest.approx((centre.x, centre.y))
+    assert tiers.classify(spun) == tiers.NATIVE and tiers.visible(doc) == [spun]
+
+
+def test_a_gap_makes_a_ring_and_lifting_brings_the_drawing_back(doc):
+    lifted = outline.make(doc, [(0, 0), (6, 0), (6, 6), (0, 6)])
+    spun = outline.spin(lifted)
+    solid = spun.Shape.Volume
+    st = next(s for s in sizing.settings_for(spun) if s.key == "gap")
+    assert sizing.set_setting(spun, st, 10) == pytest.approx(10)
+    assert spun.Shape.Volume == pytest.approx(36 * 2 * math.pi * 13, rel=1e-9)   # Pappus
+    assert spun.Shape.Volume > solid
+    back = outline.lift(spun)
+    assert back.TypeId == "Part::Extrusion" and back.Base.FullyConstrained
+    assert bbox.tight(back.Shape).ZMin == pytest.approx(0.0, abs=1e-6)
+
+
+def test_an_oval_ring(doc):
+    """A2's deferred oval ring: a rounded outline spun with a gap."""
+    lifted = outline.make(doc, [(0, 0), (8, 0), (8, 14), (0, 14)])
+    outline.set_round(lifted, 4)
+    spun = outline.spin(lifted)
+    st = next(s for s in sizing.settings_for(spun) if s.key == "gap")
+    sizing.set_setting(spun, st, 12)
+    assert spun.Shape.isValid() and len(spun.Shape.Solids) == 1
+    box = bbox.tight(spun.Shape)
+    assert box.XLength == pytest.approx(2 * (12 + 8)) and box.ZLength == pytest.approx(14)
+    assert spun.Source.FullyConstrained
+
+
+@pytest.mark.parametrize("key", ["width", "height"])
+def test_a_spun_shape_resizes_exactly(doc, key):
+    spun = outline.spin(outline.make(doc, VASE))
+    handle = next(h for h in sizing.handles_for(spun) if h.key == key)
+    assert sizing.set_length(spun, handle, 44.0) == pytest.approx(44.0, abs=1e-6)
+    assert bbox.tight(spun.Shape).ZMin == pytest.approx(0.0, abs=1e-6)
+
+
+@pytest.mark.parametrize("angle", [360, 200, 90])
+@pytest.mark.parametrize("axis", ["x", "y", "z"])
+def test_a_spun_shape_mirrors_exactly(doc, angle, axis):
+    spun = outline.spin(outline.make(doc, VASE), angle=angle)
+    p = spun.Placement
+    p.Rotation = FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), 30).multiply(p.Rotation)
+    spun.Placement = p
+    doc.recompute()
+    want = spun.Shape.mirror(mirror.middle_of([spun]), {"x": FreeCAD.Vector(1, 0, 0),
+                             "y": FreeCAD.Vector(0, 1, 0), "z": FreeCAD.Vector(0, 0, 1)}[axis])
+    mirror.mirror([spun], axis)
+    _same(spun.Shape, want)
+
+
+def test_a_spun_copy_brings_its_own_outline(doc):
+    spun = outline.spin(outline.make(doc, VASE))
+    copy = placement.duplicate(doc, spun)
+    assert copy.Source is not spun.Source
+    assert (spun.Source, copy.Source) in list(placement.pairs(spun, copy))
+
+
+# -- the file, without the addon --------------------------------------------------------
+
+READER = r'''
+import sys
+import FreeCAD
+d = FreeCAD.openDocument(sys.argv[1])
+for o in d.Objects:
+    print("OBJ", o.Name, o.TypeId, "|".join(o.State) or "-", int(hasattr(o, "Proxy")))
+for o in d.Objects:
+    if o.TypeId == "Sketcher::SketchObject":
+        print("SK", o.Name, int(o.FullyConstrained), len(o.Geometry))
+        r = [n for n, c in enumerate(o.Constraints) if c.Type == "Radius"][0]
+        o.setDatum(r, FreeCAD.Units.Quantity("%g mm" % (o.Constraints[r].Value * 0.8)))
+d.recompute()
+for o in d.Objects:
+    print("RE", o.Name, "|".join(o.State) or "-", int(o.Shape.isValid()))
+'''
+
+
+def test_curved_and_spun_drawings_reopen_editable_without_the_addon(doc, run_isolated, tmp_path):
+    _drawing(doc, Outline(SQUARE, bulges=[0, 5, 0, 0], rounds=[3, 0, 0, 0]))
+    vase = outline.make(doc, [(x + 60, y) for x, y in VASE])
+    outline.set_round(vase, 2)
+    outline.spin(vase)
+    path = tmp_path / "curves.FCStd"
+    doc.saveAs(str(path))
+    lines = run_isolated(READER, path).strip().splitlines()
+    objs = [ln.split(" ") for ln in lines if ln.startswith("OBJ ")]
+    assert {o[2] for o in objs} == {"Sketcher::SketchObject", "Part::Extrusion", "Part::Revolution"}
+    assert all(o[3] == "Up-to-date" and o[4] == "0" for o in objs)
+    sketches = [ln.split(" ") for ln in lines if ln.startswith("SK ")]
+    assert len(sketches) == 2 and all(s[2] == "1" for s in sketches)
+    for re in (ln.split(" ") for ln in lines if ln.startswith("RE ")):
+        assert re[2] == "Up-to-date" and re[3] == "1", re

@@ -68,6 +68,10 @@ HANDLES = {
     "Part::Extrusion": (Handle("length", "Length", _X, (_OUTLINE + "x",)),
                         Handle("width", "Width", _Y, (_OUTLINE + "y",)),
                         Handle("height", "Height", _Z, ("LengthFwd",))),
+    # The same outline spun about its own y axis (stood up by the Placement):
+    # x is out from the axis, so stretching it widens the whole round shape.
+    "Part::Revolution": (Handle("width", "Width", _X, (_OUTLINE + "x",)),
+                         Handle("height", "Height", _Y, (_OUTLINE + "y",))),
 }
 
 
@@ -90,6 +94,10 @@ SETTINGS = {
     "Part::Prism": (Setting("sides", "Sides", "", "Polygon", 1.0, 3, 12, whole=True),),
     "Part::Cylinder": (Setting("angle", "Angle", "°", "Angle", 1.0, 10.0, 360.0),),
     "Part::Torus": (Setting("angle", "Angle", "°", "Angle3", 1.0, 10.0, 360.0),),
+    "Part::Extrusion": (Setting("round", "Round", "mm", _OUTLINE + "round", 1.0, 0.0, 1000.0),),
+    "Part::Revolution": (Setting("round", "Round", "mm", _OUTLINE + "round", 1.0, 0.0, 1000.0),
+                         Setting("gap", "Gap", "mm", _OUTLINE + "gap", 1.0, 0.0, 1000.0),
+                         Setting("angle", "Angle", "°", "Angle", 1.0, 10.0, 360.0)),
 }
 
 _UNIT = {_X: FreeCAD.Vector(1, 0, 0), _Y: FreeCAD.Vector(0, 1, 0), _Z: FreeCAD.Vector(0, 0, 1)}
@@ -97,16 +105,14 @@ _UNIT = {_X: FreeCAD.Vector(1, 0, 0), _Y: FreeCAD.Vector(0, 1, 0), _Z: FreeCAD.V
 
 def _param(obj, name):
     if name.startswith(_OUTLINE):
-        return tuple(outline.points(obj.Base))
+        return outline.editable(obj)
     value = getattr(obj, name)
     return value.Value if hasattr(value, "Value") else float(value)
 
 
 def _set_param(obj, name, start, factor):
     if name.startswith(_OUTLINE):
-        i = "xy".index(name[len(_OUTLINE):])
-        outline.set_points(obj.Base, [tuple(c * factor if k == i else c for k, c in enumerate(p))
-                                      for p in start])
+        outline.write(outline.sketch_of(obj), outline.scaled(start, name[len(_OUTLINE):], factor))
     else:
         setattr(obj, name, start * factor)
 
@@ -114,8 +120,8 @@ def _set_param(obj, name, start, factor):
 def handles_for(obj):
     """The size handles a shape offers; empty if it cannot be resized here."""
     type_id = getattr(obj, "TypeId", None)
-    if type_id == outline.EXTRUSION and not outline.is_lifted(obj):
-        return ()                     # someone else's extrusion: not ours to stretch
+    if type_id in outline.DRAWN and outline.editable(obj) is None:
+        return ()       # someone else's extrusion, or an outline reshaped in Sketcher
     return HANDLES.get(type_id, ())
 
 
@@ -125,14 +131,25 @@ def can_resize(obj):
 
 def settings_for(obj):
     """The extra numbers a shape offers (may be empty)."""
-    return SETTINGS.get(getattr(obj, "TypeId", None), ())
+    type_id = getattr(obj, "TypeId", None)
+    if type_id in outline.DRAWN and outline.editable(obj) is None:
+        return ()
+    return SETTINGS.get(type_id, ())
 
 
 def _value(prop):
     return prop.Value if hasattr(prop, "Value") else float(prop)
 
 
+_OUTLINE_SETTINGS = {
+    _OUTLINE + "round": (outline.get_round, outline.set_round),
+    _OUTLINE + "gap": (outline.gap, outline.set_gap),
+}
+
+
 def get_setting(obj, setting):
+    if setting.prop in _OUTLINE_SETTINGS:
+        return _OUTLINE_SETTINGS[setting.prop][0](obj) * setting.factor
     return _value(getattr(obj, setting.prop)) * setting.factor
 
 
@@ -153,7 +170,10 @@ def set_setting(obj, setting, value):
         if bottom < 0.01 and raw < 0.01:
             raw = 0.01
     zmin = bbox.tight(obj.Shape).ZMin
-    setattr(obj, setting.prop, int(raw) if setting.whole else raw)
+    if setting.prop in _OUTLINE_SETTINGS:
+        _OUTLINE_SETTINGS[setting.prop][1](obj, raw)
+    else:
+        setattr(obj, setting.prop, int(raw) if setting.whole else raw)
     obj.Document.recompute()
     _keep_on(obj, zmin)
     return get_setting(obj, setting)
@@ -287,10 +307,23 @@ def resize(obj, handle, start, pull, step=1.0):
     for name, value in start.params.items():
         _set_param(obj, name, value, factor)
     _keep_torus_valid(obj)
+    new_low = low * factor
+    if any(n.startswith(_OUTLINE) for n in handle.params):
+        # A drawn outline's curves and roundings do not stretch exactly with
+        # its corners: measure, and correct the stretch until it is exact.
+        obj.Document.recompute()
+        for _ in range(4):
+            got_low, got_high = _span(local_box(obj), handle.axis)
+            if abs((got_high - got_low) - new) < 1e-7:
+                break
+            factor *= new / (got_high - got_low)
+            for name, value in start.params.items():
+                _set_param(obj, name, value, factor)
+            obj.Document.recompute()
+        new_low = _span(local_box(obj), handle.axis)[0]
 
-    # Geometry along the axis scaled about the shape's own origin: put the
-    # near side back where it was.
-    shift_local = _UNIT[handle.axis] * (low - low * factor)
+    # Put the near side back where it was.
+    shift_local = _UNIT[handle.axis] * (low - new_low)
     placement = FreeCAD.Placement(start.placement)
     placement.Base = start.placement.Base + start.placement.Rotation.multVec(shift_local)
     obj.Placement = placement

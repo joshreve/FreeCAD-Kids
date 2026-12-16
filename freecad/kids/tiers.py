@@ -28,6 +28,7 @@ GROUPS = (
 #: A drawn outline lifted into a solid (freecad.kids.outline).
 LIFTED = (
     "Part::Extrusion",
+    "Part::Revolution",
 )
 
 NATIVE_TYPES = PRIMITIVES + GROUPS + LIFTED

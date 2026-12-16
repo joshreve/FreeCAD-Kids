@@ -151,7 +151,9 @@ def pairs(original, copy):
     elif original.TypeId == "Part::MultiFuse" and copy.TypeId == "Part::MultiFuse":
         for a, b in zip(original.Shapes, copy.Shapes, strict=False):
             yield from pairs(a, b)
-    elif original.TypeId == "Part::Extrusion" and copy.TypeId == "Part::Extrusion":
-        a, b = getattr(original, "Base", None), getattr(copy, "Base", None)
+    elif original.TypeId == copy.TypeId and original.TypeId in ("Part::Extrusion",
+                                                                 "Part::Revolution"):
+        prop = "Base" if original.TypeId == "Part::Extrusion" else "Source"
+        a, b = getattr(original, prop, None), getattr(copy, prop, None)
         if a is not None and b is not None and a is not b:
             yield a, b                # the outline: keeps it hidden in the copy
