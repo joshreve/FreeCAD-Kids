@@ -17,6 +17,10 @@ Select one shape and a small bar appears beside it in the 3D view:
 - **Align** (two or more shapes): a panel of nine choices, lining their left
   edges, centres or right edges up (and front to back, bottom to top) with
   the selection's.
+- **Outline** (a drawing): dots on its corners and sides to drag
+  (freecad.kids.outline_edit), a snap choice, and **Done**.
+- **Spin** (a lifted drawing) / **Lift** (a spun one): spin the outline into
+  a round shape standing up, or lay it back down.
 - **Mirror**: flip left-right, front-back or upside down (several shapes
   flip together, as one arrangement).
 - **Drop**, only while a selected shape is off the floor (lifted, or sunk
@@ -38,14 +42,15 @@ import FreeCADGui
 from PySide6 import QtCore, QtGui, QtWidgets
 
 import FreeCAD
-from freecad.kids import align, build, colours, resize, sizing
+from freecad.kids import align, build, colours, outline, resize, sizing
 
 ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")
 PREFS = resize.PREFS
 TASKS_DOCK = "Tasks"     # objectName of the dock FreeCAD puts task panels in
 GAP_PX = 16              # between the shape's outline on screen and the bar
 
-IDLE, MOVING, RESIZING = "idle", "moving", "resizing"
+IDLE, MOVING, RESIZING, OUTLINE = "idle", "moving", "resizing", "outline"
+OUTLINE_TIP = "Drag a yellow dot to move a corner, a blue dot to bend a side."
 
 
 def show_numbers():
@@ -305,6 +310,13 @@ class ActionBar(QtWidgets.QFrame):
         self.ungroup_btn = _button("Ungroup", "ungroup.svg")
         self.align_btn = _button("Align", "align.svg")
         self.align_btn.setToolTip("Line the selected shapes up")
+        self.outline_btn = _button("Outline", "draw.svg")
+        self.outline_btn.setToolTip("Move the corners and bend the sides")
+        self.spin_btn = _button("Spin", "spin.svg")
+        self.spin_btn.setToolTip("Spin the outline round its left edge, like a pot on a wheel")
+        self.lift_btn = _button("Lift", "lift.svg")
+        self.lift_btn.setToolTip("Lay the outline down and lift it straight up")
+        self.tip = QtWidgets.QLabel(OUTLINE_TIP)
         self.mirror_btn = _button("Mirror", "mirror.svg")
         self.mirror_btn.setToolTip("Flip the shape the other way round")
         self.drop_btn = _button("Drop", "drop.svg")
@@ -324,6 +336,7 @@ class ActionBar(QtWidgets.QFrame):
         self.done_btn = _button("Done")
         for w in (self.move_btn, self.resize_btn, self.colour_btn, self.hole_btn,
                   self.duplicate_btn, self.group_btn, self.ungroup_btn, self.align_btn,
+                  self.outline_btn, self.spin_btn, self.lift_btn, self.tip,
                   self.mirror_btn,
                   self.drop_btn,
                   self.numbers_btn,
@@ -397,7 +410,7 @@ class Controller(QtCore.QObject):
         obj = sel[0] if len(sel) == 1 else None
         self.many = sel if len(sel) > 1 else []
         if obj is not self.obj:
-            if self.mode == RESIZING:
+            if self.mode in (RESIZING, OUTLINE):
                 self.end_resize()
             # MOVING: FreeCAD's tool keeps its own object; _tick notices its end.
             if self.mode != MOVING:
@@ -429,6 +442,9 @@ class Controller(QtCore.QObject):
             self.bar.drop_btn.clicked.connect(self._drop_clicked)
             self.bar.mirror_btn.clicked.connect(self.pick_flip)
             self.bar.align_btn.clicked.connect(self.pick_align)
+            self.bar.outline_btn.clicked.connect(self.start_outline)
+            self.bar.spin_btn.clicked.connect(lambda: build.spin(self.obj))
+            self.bar.lift_btn.clicked.connect(lambda: build.lift(self.obj))
             self.bar.numbers_btn.toggled.connect(self._numbers_toggled)
             self.bar.done_btn.clicked.connect(self.done)
             self.bar.snap.currentIndexChanged.connect(
@@ -453,17 +469,22 @@ class Controller(QtCore.QObject):
         bar.ungroup_btn.setVisible(idle and any(build.can_ungroup(o) for o in targets))
         bar.mirror_btn.setVisible(idle and build.can_mirror(targets))
         bar.align_btn.setVisible(idle and len(self.many) > 1)
+        drawn = one and outline.editable(self.obj) is not None
+        bar.outline_btn.setVisible(drawn)
+        bar.spin_btn.setVisible(drawn and outline.is_lifted(self.obj))
+        bar.lift_btn.setVisible(drawn and outline.is_spun(self.obj))
+        bar.tip.setVisible(self.mode == OUTLINE)
         self._drop_seen = None
         self._check_drop()
         bar.numbers_btn.setVisible(self.mode == MOVING)
-        bar.snap_label.setVisible(self.mode == RESIZING)
-        bar.snap.setVisible(self.mode == RESIZING)
+        bar.snap_label.setVisible(self.mode in (RESIZING, OUTLINE))
+        bar.snap.setVisible(self.mode in (RESIZING, OUTLINE))
         bar.sizes.setVisible(not idle)
         bar.colour_btn.setVisible(one)
         if one:
             bar.colour_btn.setIcon(_swatch_icon(colours.current(self.obj)))
         bar.done_btn.setVisible(not idle)
-        if self.mode == RESIZING:
+        if self.mode in (RESIZING, OUTLINE):
             step = resize.snap_step()
             i = min(range(len(resize.SNAP_CHOICES)),
                     key=lambda n: abs(resize.SNAP_CHOICES[n] - step))
@@ -518,7 +539,7 @@ class Controller(QtCore.QObject):
     def start_move(self):
         if self.obj is None:
             return
-        if self.mode == RESIZING:
+        if self.mode in (RESIZING, OUTLINE):
             self.end_resize()
         FreeCADGui.Selection.clearSelection()
         FreeCADGui.Selection.addSelection(self.obj)
@@ -564,10 +585,32 @@ class Controller(QtCore.QObject):
             return
         if self.mode == MOVING:
             self.done()
+        if self.mode == OUTLINE:
+            self.end_resize()
         self.handles = resize.ResizeHandles(self.obj, on_change=self._show_numbers)
         self.mode = RESIZING
         self._set_numbers(self._size_numbers())
         self._update()
+
+    # -- outline ----------------------------------------------------------------
+
+    def start_outline(self):
+        if self.obj is None or outline.editable(self.obj) is None:
+            return
+        if self.mode == MOVING:
+            self.done()
+        if self.mode in (RESIZING, OUTLINE):
+            self.end_resize()
+        from freecad.kids import outline_edit
+        self.handles = outline_edit.OutlineHandles(self.obj, on_change=self._outline_changed)
+        self.mode = OUTLINE
+        self._set_numbers([])
+        self._update()
+
+    def _outline_changed(self):
+        if self.bar is not None and self.handles is not None:
+            message = getattr(self.handles, "message", None)
+            self.bar.tip.setText(message or OUTLINE_TIP)
 
     # -- the numbers on the bar ---------------------------------------------------
 
@@ -784,7 +827,7 @@ class Controller(QtCore.QObject):
             if gui_doc is not None and gui_doc.getInEdit() is not None:
                 gui_doc.resetEdit()
             self._after_move()
-        elif self.mode == RESIZING:
+        elif self.mode in (RESIZING, OUTLINE):
             if self.bar is not None:
                 self._apply_focused()
             self.end_resize()

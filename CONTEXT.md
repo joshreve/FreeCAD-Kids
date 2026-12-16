@@ -53,6 +53,7 @@ freecad/kids/
   align.py      Line shapes up on the selection's edge or centre (GUI-free).
   outline.py    Draw & Lift document side: constrained sketch + Part::Extrusion.
   draw.py       Draw & Lift GUI: click corners on the floor (Draw tile).
+  outline_edit.py  Dots to drag a drawing's corners and bend its sides.
   resize.py     The 3D arrow size handles (Coin drawing + Qt event filter).
   colours.py    The named colour palette.
   build.py      Hole / Group / Ungroup / Duplicate for bar and toolbar (GUI side).
@@ -110,7 +111,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **247 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **277 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -336,3 +337,30 @@ addon-free FreeCAD up to date, fully constrained, and a Sketcher-style
 setDatum plus a new height recompute cleanly. GUI probe: refused crossing
 corner, Backspace, closing hover, exact L-shape, typed height and length,
 Mirror keeps the sketch fully constrained, undo names.
+
+**A3b curves and spinning (2026-12-15).** An outline is corners + a bulge per
+side (sagitta mm, + outward for the anticlockwise outline; an arc with a
+Radius) + a rounding per corner (Sketcher's fillet: Tangent endpoint joins,
+Radius, the corner kept as a construction point PointOnObject both sides and
+pinned by DistanceX/Y). Rounding only between two straight sides, fitted to
+at most 49 % of each side. Still `FullyConstrained`. The outline is kept as
+JSON in a hidden string property `KidsOutline` on the sketch and trusted
+only while the sketch's vertices still match it: reshape it in Sketcher and
+kids mode stops offering outline handles/settings (Move still works).
+Resize stretches corners; curves and roundings don't stretch linearly, so
+`sizing.resize` measures and corrects (<= 4 passes) and puts the near side
+back from the measured box. Spin: `outline.spin` replaces the extrusion with
+a `Part::Revolution` (Source = the same sketch, Axis +y through the origin,
+Placement `STAND_UP` = 90 deg about x), the outline's left edge on the axis,
+centred where the drawing was, on the floor; `outline.lift` goes back.
+Settings: Round (both), Gap and Angle (spun). Mirror of a spun shape
+reflects across the plane through its axis and the middle of its sweep. An
+oval ring is a rounded outline spun with a gap. GUI: bar **Outline** mode
+(`outline_edit.OutlineHandles`: yellow corner dots, blue side-middle dots,
+dragged in the outline's own plane - on top of a lifted drawing, standing up
+through a spun one; each drag rebuilds from the drag's starting state, one
+undo step "Change outline"; a crossing or a spun outline crossing its axis is
+refused and the tip says why), **Spin** / **Lift** buttons (colour kept, one
+step). Gotchas: importing FreeCAD in a plain script removes an earlier
+`import math` from its namespace; a GUI probe must pump events between
+clicking a number box and typing, or the text lands beside the old number.

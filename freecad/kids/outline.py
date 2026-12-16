@@ -296,6 +296,34 @@ def problem(points):
     return None
 
 
+# -- dragging a side (freecad.kids.outline_edit) -----------------------------------
+
+def side_middle(ol, i):
+    """The middle of side i on the real (maybe curved) outline."""
+    n = len(ol.corners)
+    a, b = ol.corners[i], ol.corners[(i + 1) % n]
+    mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    s = ol.bulges[i]
+    if not s:
+        return mid
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(dx, dy) or 1.0
+    return (mid[0] + dy / length * s, mid[1] - dx / length * s)
+
+
+def bulge_through(ol, i, at, step):
+    """How far side i bulges to pass through ``at`` (outward +), snapped. Near
+    the straight line it snaps straight."""
+    n = len(ol.corners)
+    a, b = ol.corners[i], ol.corners[(i + 1) % n]
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(dx, dy) or 1.0
+    mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    s = (at[0] - mid[0]) * dy / length - (at[1] - mid[1]) * dx / length
+    snapped = round(s / step) * step if step else s
+    return 0.0 if abs(snapped) < max(step, 0.5) * 0.5 else snapped
+
+
 # -- the sketch ---------------------------------------------------------------------
 
 def _ensure_prop(sketch):

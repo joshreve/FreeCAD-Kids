@@ -247,3 +247,16 @@ def test_curved_and_spun_drawings_reopen_editable_without_the_addon(doc, run_iso
     assert len(sketches) == 2 and all(s[2] == "1" for s in sketches)
     for re in (ln.split(" ") for ln in lines if ln.startswith("RE ")):
         assert re[2] == "Up-to-date" and re[3] == "1", re
+
+
+# -- the maths behind dragging a side -------------------------------------------------------
+
+def test_a_side_dot_sits_on_the_curve_and_dragging_it_sets_the_bulge(doc):
+    ol = Outline(SQUARE, bulges=[0, 0, 5, 0])
+    top = outline.pieces(ol)[2]
+    mx, my = outline.side_middle(ol, 2)
+    assert (mx, my) == pytest.approx((15, 25))                       # the top of the arc
+    assert math.hypot(mx - top.centre[0], my - top.centre[1]) == pytest.approx(top.radius)
+    assert outline.bulge_through(ol, 2, (15, 27.2), 1.0) == pytest.approx(7)   # outward, snapped
+    assert outline.bulge_through(ol, 2, (15, 16.0), 1.0) == pytest.approx(-4)  # inward
+    assert outline.bulge_through(ol, 2, (15, 20.3), 1.0) == 0.0                # back straight

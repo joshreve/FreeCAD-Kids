@@ -1,16 +1,17 @@
 """Building actions, shared by the action bar and the toolbar commands.
 
-Hole, Group, Ungroup, Duplicate, Drop, Mirror and Align: each is one undo step, keeps the view in
-step (a hole looks see-through, a copy keeps its colour, parts come back into
-view when a group is split) and leaves the result selected, so the action bar
-follows it. The document work itself is in roles and placement (GUI-free).
+Hole, Group, Ungroup, Duplicate, Drop, Mirror, Align, Spin and Lift: each is
+one undo step, keeps the view in step (a hole looks see-through, a copy keeps
+its colour, parts come back into view when a group is split) and leaves the
+result selected, so the action bar follows it. The document work itself is in
+roles, placement, mirror, align and outline (GUI-free).
 """
 import contextlib
 
 import FreeCADGui
 
 import FreeCAD
-from freecad.kids import align, mirror, placement, roles
+from freecad.kids import align, mirror, outline, placement, roles
 
 HOLE_TRANSPARENCY = 70      # percent: a hole is a ghost of a shape, never colour alone
 
@@ -164,6 +165,39 @@ def line_up(objects, axis, where):
         name += " left-right" if axis == "x" else " front-back"
     with _step(objects[0].Document, "Align " + name):
         return align.align(objects, axis, where)
+
+
+def can_spin(obj):
+    return outline.is_lifted(obj) and outline.editable(obj) is not None
+
+
+def can_lift(obj):
+    return outline.is_spun(obj) and outline.editable(obj) is not None
+
+
+def _remake(obj, name, change):
+    """Swap a drawing for its spun or lifted twin, looking the same."""
+    vo = getattr(obj, "ViewObject", None)
+    looks = {p: getattr(vo, p) for p in _VIEW_PROPS if vo is not None and hasattr(vo, p)}
+    with _step(obj.Document, name):
+        new = change(obj)
+        nvo = getattr(new, "ViewObject", None)
+        if nvo is not None:
+            for prop, value in looks.items():
+                with contextlib.suppress(Exception):
+                    setattr(nvo, prop, value)
+    _select([new])
+    return new
+
+
+def spin(obj):
+    """Spin a lifted drawing round its outline's left edge, standing up."""
+    return _remake(obj, "Spin", outline.spin) if can_spin(obj) else None
+
+
+def lift(obj):
+    """Lay a spun drawing back down as a lifted one."""
+    return _remake(obj, "Lift", outline.lift) if can_lift(obj) else None
 
 
 def duplicate(objects):
