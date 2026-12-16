@@ -55,13 +55,15 @@ freecad/kids/
   outline.py    Draw & Lift document side: constrained sketch + Part::Extrusion.
   draw.py       Draw & Lift GUI: click corners on the floor (Draw tile).
   outline_edit.py  Dots to drag a drawing's corners and bend its sides.
+  blocks.py     Blocks document side: 10 mm boxes, fused; ray -> cell maths.
+  blocktool.py  Blocks GUI: click to add and stack, right-click to take away.
   resize.py     The 3D arrow size handles (Coin drawing + Qt event filter).
   colours.py    The named colour palette.
   build.py      Hole / Group / Ungroup / Duplicate for bar and toolbar (GUI side).
   workplane.py  Floor grid layout (size, spacing, lines). GUI-free.
   grid.py       Draws the floor grid in every 3D view while Kids is on.
   actionbar.py  The floating Move / Resize / Colour / Done bar beside the selection.
-  shelf.py      The Shapes dock (scrolls; Draw tile last).
+  shelf.py      The Shapes dock (scrolls; Draw and Blocks tiles last).
   commands.py   Thin GUI wrappers. No behaviour.
   init_gui.py   Workbench registration; classname must match package.xml.
 ```
@@ -112,7 +114,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **356 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **370 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -381,3 +383,28 @@ sides did not reach the asked length in 4 correction passes. The shelf
 tiles are in a `QScrollArea`: 15 tiles plus Draw no longer fit a laptop
 screen. GUI probe: each preset 20 mm on the floor, sketch hidden, undo names
 "Add Star" ... "Add Tube"; shelf scrolls to the Draw tile.
+
+**A3d Blocks (2026-12-15).** One block is a 10 mm `Part::Box`; two or more
+are a `Part::MultiFuse` (Refine on) over 10 mm boxes moved by whole blocks,
+never turned. A MultiFuse of one shape is Invalid (measured), so the second
+block wraps the box in a fuse that takes over its Placement and role, and
+taking blocks away down to one unwraps it back to the plain box. The build's
+Placement is its frame: cells (i, j, k) are whole blocks in it, so a moved
+or turned build still stacks square to itself, and Move/Turn/Mirror/Hole/
+Duplicate/Ungroup need nothing new. A build is recognised by structure
+(`blocks.cells`), no marker property: a 10 mm box counts as one block.
+Clicks are read by slab maths on the ray against each cell
+(`blocks.target`), not by picking, so the clicked side comes straight out
+and refined faces don't matter. The floor: a block touching any build joins
+it (the current one first), anywhere else it starts a new build on the
+world lattice; below the floor is refused. GUI: **Blocks** tile beside Draw
+(`blocktool.BlockTool`, the DrawTool event-filter pattern); a yellow outline
+cube shows where the next block goes, red where refused; right-click a block
+takes it away; one undo step per block ("Add block", "Take block away"), and
+the tool survives Ctrl+Z (it re-checks its build). The build is not selected
+while building (the selection green hides its colour) and is selected when
+the tool stops; pressing Blocks with a build selected goes on with it. The
+level-1 Blocks-only shelf is A4 (shell and modes). A 100-block fuse
+recomputes in about 0.3 s. GUI probe: floor block, join, colour kept through
+the wrap, stack, right-click removal, far click starts a new build, undo
+then build again, Esc selects, resume.

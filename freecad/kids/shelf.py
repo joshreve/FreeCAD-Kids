@@ -11,7 +11,9 @@ One rule covers mouse and keyboard alike:
 
 Below the shapes, the **Draw** tile starts Draw & Lift (freecad.kids.draw):
 click corners on the floor, close the outline, and it lifts into a solid.
-Pressed while drawing; click it again (or Esc) to stop.
+Pressed while drawing; click it again (or Esc) to stop. Beside it, the
+**Blocks** tile builds out of 10 mm cubes (freecad.kids.blocktool); with a
+block build selected it goes on with that one.
 
 Armed state is shown three ways, never by colour alone: the tile stays pressed,
 its label gains an arrow, and the hint above the tiles says what happens next.
@@ -121,6 +123,8 @@ class Shelf(QtWidgets.QDockWidget):
         self._listener = None
         self.drawing = None
         self.draw_tile = None
+        self.building = None
+        self.blocks_tile = None
         self._escape = QtGui.QShortcut(QtGui.QKeySequence("Esc"), self, self.disarm)
 
     # -- contents -------------------------------------------------------------
@@ -142,8 +146,14 @@ class Shelf(QtWidgets.QDockWidget):
                                         "Draw an outline on the floor, then lift it up")
             self.draw_tile.setObjectName("KidsTile_Draw")
             self.draw_tile.clicked.connect(self.on_draw)
+        if self.blocks_tile is None:
+            self.blocks_tile = self._tile(
+                "Blocks", "blocks.svg", "Build out of blocks: click to put them down, stack them")
+            self.blocks_tile.setObjectName("KidsTile_Blocks")
+            self.blocks_tile.clicked.connect(self.on_blocks)
         rows = (len(shapes) + COLUMNS - 1) // COLUMNS
-        self.grid.addWidget(self.draw_tile, rows, 0, 1, COLUMNS)
+        self.grid.addWidget(self.draw_tile, rows, 0)
+        self.grid.addWidget(self.blocks_tile, rows, 1)
         self.level = level
 
     def _make_tile(self, shape):
@@ -202,6 +212,33 @@ class Shelf(QtWidgets.QDockWidget):
             self.draw_tile.setText("Draw")
         self.hint.setText(HINT_IDLE)
 
+    def on_blocks(self):
+        """The Blocks tile: start building (on the selected build, if one is), or stop."""
+        if self.building is not None:
+            self.disarm()
+            return
+        chosen = FreeCADGui.Selection.getSelection()
+        self.disarm()
+        from freecad.kids import blocks, blocktool
+        if _active_3d_view() is None and FreeCAD.ActiveDocument is None:
+            FreeCAD.newDocument()
+        build = chosen[0] if len(chosen) == 1 and blocks.is_blocks(chosen[0]) else None
+        try:
+            self.building = blocktool.BlockTool(build, on_hint=self.hint.setText,
+                                                on_end=self._built)
+        except Exception as exc:
+            FreeCAD.Console.PrintError("Kids blocks: %r\n" % (exc,))
+            self.building = None
+        self.blocks_tile.setChecked(self.building is not None)
+        self.blocks_tile.setText("\u25b6 Blocks" if self.building else "Blocks")
+
+    def _built(self, _build):
+        self.building = None
+        if self.blocks_tile is not None:
+            self.blocks_tile.setChecked(False)
+            self.blocks_tile.setText("Blocks")
+        self.hint.setText(HINT_IDLE)
+
     def arm(self, shape):
         self.disarm()
         if FreeCAD.ActiveDocument is None:
@@ -217,6 +254,8 @@ class Shelf(QtWidgets.QDockWidget):
     def disarm(self):
         if self.drawing is not None:
             self.drawing.stop()               # calls _drawn
+        if self.building is not None:
+            self.building.stop()              # calls _built
         if self._listener is not None:
             self._listener.detach()
             self._listener = None
