@@ -44,6 +44,8 @@ freecad/kids/
                 Part::MultiFuse / Part::Cut trees.
   tiers.py      Classifies every object: NATIVE / FOREIGN / SCAFFOLDING.
                 Scaffolding suppression is a hard requirement, not polish.
+  modes.py      Open-time mode: kids files open in kids mode; File > Open in
+                kids / FreeCAD mode. (Decision: doc.open_action, GUI-free.)
   shell.py      UI takeover. HIGHEST-RISK FILE IN THE PROJECT.
   catalog.py    The shelf's shapes (primitives and ready-made outlines).
                 placement.py: resting them on the ground.
@@ -115,7 +117,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **387 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **395 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -431,3 +433,28 @@ the function, or ruff's import sort puts it above `FreeCAD`. A typed Height
 of 6 lands at 5.9999996 (tight-box tolerance on B-spline faces); the box
 shows 6. GUI probe: tile, sketch hidden, fields Words/Size/Height, words
 typed, empty refused, size 20, undo back to "ABC".
+
+## A4 — the shell, modes and polish
+
+**Open-time mode switching (2026-12-16).** `doc.open_action(doc, in_kids,
+ceiling, prefer_kids, override)` decides, GUI-free: a kids file (Meta
+`KidsLevel`) opens in kids mode at its level capped by the ceiling; anything
+else keeps the current mode (a child in kids mode who opens a regular file
+stays and composes with it; a regular user is never pulled in by a file that
+is not a kids file). `doc.shown_level` is the level the shelf shows. GUI
+(`modes.py`, started from init_gui): an App document observer hears
+`slotCreatedDocument` and decides on the next event-loop turn, because 26.3
+gives Python no finished-restore slot (measured: start/finish restore slots
+never fire; created fires before Meta is read). File menu, every workbench,
+through `addWorkbenchManipulator`: **Open in kids mode…** / **Open in
+FreeCAD mode…**, one-off overrides (format: `{"insert": cmd, "menuItem":
+"Std_Open", "after": ""}`; `"append"` is not a key). Leaving kids mode goes
+to the last other workbench (MainWindow's `workbenchActivated` signal),
+else `AutoloadModule`, else Part. Settings in `Mod/Kids`:
+`OpenKidsFilesInKids` (default true), `LevelCeiling` (0 = none; its settings
+screen is a later A4 item). Gotcha: `FreeCADGui.open(path)` does nothing
+when called from Python (measured), so `open_in` uses `FreeCAD.openDocument`.
+GUI probes: kids file from Part switches in; regular file in kids stays;
+both overrides, already-open and fresh; new blank document changes nothing;
+FreeCAD started with a kids file on the command line comes up in kids mode
+with the shelf.

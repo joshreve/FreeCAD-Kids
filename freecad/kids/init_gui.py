@@ -85,3 +85,15 @@ def _recover_after_exit_in_kids_mode():
 
 FreeCADGui.addWorkbench(KidsWorkbench())
 _recover_after_exit_in_kids_mode()
+
+
+def _start_modes():
+    """Kids files open in kids mode; File > Open in kids / FreeCAD mode."""
+    try:
+        from freecad.kids import modes
+        modes.start()
+    except Exception as exc:  # never stop FreeCAD starting
+        FreeCAD.Console.PrintError("Kids: open-time modes not started: %r\n" % (exc,))
+
+
+_start_modes()

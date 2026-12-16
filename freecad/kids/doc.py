@@ -88,3 +88,38 @@ def resolve_open_mode(doc, ceiling=None, prefer_kids=True):
         level = min(level, ceiling)
 
     return (True, level)
+
+
+#: What to do with the interface when a document is opened.
+TO_KIDS = "kids"
+TO_REGULAR = "regular"
+STAY = None
+
+
+def open_action(doc, in_kids, ceiling=None, prefer_kids=True, override=None):
+    """Decide what opening ``doc`` does to the interface: ``(action, level)``.
+
+    ``action`` is TO_KIDS (switch into kids mode at ``level``), TO_REGULAR
+    (leave kids mode) or STAY (keep the current mode; in kids mode, show
+    ``level``). ``override`` is an explicit **Open in kids mode** ("kids") or
+    **Open in FreeCAD mode** ("regular") for this one document.
+
+    A kids file opens in kids mode. Anything else keeps the current mode: a
+    child in kids mode who opens a regular file composes with it there rather
+    than being thrown out, and a regular user is never pulled into kids mode
+    by a file that is not one.
+    """
+    if override == TO_KIDS:
+        return (STAY if in_kids else TO_KIDS), shown_level(doc, ceiling)
+    if override == TO_REGULAR:
+        return (TO_REGULAR if in_kids else STAY), None
+    use_kids, level = resolve_open_mode(doc, ceiling=ceiling, prefer_kids=prefer_kids)
+    if use_kids:
+        return (STAY if in_kids else TO_KIDS), level
+    return STAY, (shown_level(doc, ceiling) if in_kids else None)
+
+
+def shown_level(doc, ceiling=None):
+    """The level kids mode shows for a document (a regular one: the default)."""
+    level = (level_of(doc) if doc is not None else None) or DEFAULT_LEVEL
+    return min(level, ceiling) if ceiling is not None else level

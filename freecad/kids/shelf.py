@@ -297,9 +297,8 @@ def show():
     if _shelf is None:
         _shelf = Shelf(window)
         window.addDockWidget(QtCore.Qt.RightDockWidgetArea, _shelf)
-    document = FreeCAD.ActiveDocument
-    level = (kdoc.level_of(document) if document else None) or kdoc.DEFAULT_LEVEL
-    _shelf.set_level(level)
+    from freecad.kids import modes
+    _shelf.set_level(kdoc.shown_level(FreeCAD.ActiveDocument, modes.ceiling()))
     _shelf.show()
     return _shelf
 
