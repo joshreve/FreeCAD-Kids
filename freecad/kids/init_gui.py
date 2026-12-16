@@ -25,12 +25,13 @@ class KidsWorkbench(FreeCADGui.Workbench):
 
     def Initialize(self):
         """Build toolbars and menus. Called once, on first activation."""
-        from freecad.kids import commands
+        from freecad.kids import commands, modes
         from freecad.kids.shell import KIDS_TOOLBARS
         commands.register()
         (build,) = KIDS_TOOLBARS
-        self.appendToolbar(build, commands.BUILD_COMMANDS)
-        self.appendMenu("Kids", commands.SHAPE_COMMANDS + commands.BUILD_COMMANDS)
+        self.appendToolbar(build, commands.BUILD_COMMANDS + ["Separator", modes.SWITCH_TO_FREECAD])
+        self.appendMenu("Kids", commands.SHAPE_COMMANDS + commands.BUILD_COMMANDS
+                        + ["Separator", modes.SWITCH_TO_FREECAD])
 
     def Activated(self):
         """Take over the UI shell.

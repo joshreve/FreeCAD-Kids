@@ -1,4 +1,4 @@
-"""Which interface a document opens in, and the File menu's two explicit opens.
+"""Which interface a document opens in, and switching between the two live.
 
 When a document is opened, freecad.kids.doc.open_action decides from its
 ``Meta`` and the user's settings: a kids file switches FreeCAD into kids mode
@@ -15,6 +15,13 @@ FreeCAD gives Python no "finished loading" signal (measured on 26.3: an App
 document observer sees ``slotCreatedDocument`` only, before ``Meta`` is
 read). So the decision waits for the event loop's next turn, by which time
 the document is loaded.
+
+Switching live: **Kids mode** (a button beside the workbench selector, and
+View > Kids mode) and **FreeCAD mode** (the last button on the Kids toolbar,
+and View > FreeCAD mode) swap the interface over the same open documents,
+nothing reloaded: selection, camera and undo history stay. Leaving kids mode
+goes to the last other workbench used. In kids mode, bringing another
+document forward shows that document's level on the shelf.
 """
 import os
 
@@ -100,8 +107,18 @@ def _opened(name, override):
             FreeCAD.Console.PrintError("Kids: choosing a mode for %s: %r\n" % (name, exc))
 
 
+def _brought_forward():
+    if in_kids():
+        from freecad.kids import shelf
+        shelf.show()                                   # this document's level
+
+
 class _Observer:
-    """An App document observer: hears every new or opened document."""
+    """An App document observer: hears every new or opened document, and
+    which one is in front."""
+
+    def slotActivateDocument(self, _document):  # noqa: N802 (FreeCAD API)
+        QtCore.QTimer.singleShot(0, _brought_forward)
 
     def slotCreatedDocument(self, document):  # noqa: N802 (FreeCAD API)
         global _override
@@ -162,15 +179,64 @@ class _OpenIn:
 
 OPEN_IN_KIDS = "Kids_OpenInKids"
 OPEN_IN_FREECAD = "Kids_OpenInFreeCAD"
+SWITCH_TO_KIDS = "Kids_SwitchToKids"
+SWITCH_TO_FREECAD = "Kids_SwitchToFreeCAD"
+
+
+def switch_to_kids():
+    """Kids mode over whatever is open. Returns True if the mode changed."""
+    if in_kids():
+        return False
+    FreeCADGui.activateWorkbench(KIDS_WORKBENCH)
+    return True
+
+
+def switch_to_freecad():
+    """Back to ordinary FreeCAD, in the last other workbench used."""
+    if not in_kids():
+        return False
+    FreeCADGui.activateWorkbench(regular_workbench())
+    return True
+
+
+class _Switch:
+    def __init__(self, to_kids):
+        self.to_kids = to_kids
+
+    def GetResources(self):
+        from freecad.kids.init_gui import ICONS
+        if self.to_kids:
+            return {"MenuText": "Kids mode", "Pixmap": os.path.join(ICONS, "kids.svg"),
+                    "ToolTip": "Switch to kids mode. Everything open stays open"}
+        return {"MenuText": "FreeCAD mode", "Pixmap": os.path.join(ICONS, "freecad_mode.svg"),
+                "ToolTip": "Switch to ordinary FreeCAD. Everything open stays open"}
+
+    def IsActive(self):
+        return in_kids() != self.to_kids
+
+    def Activated(self):
+        (switch_to_kids if self.to_kids else switch_to_freecad)()
+
+
+#: The toolbar holding FreeCAD's workbench selector.
+WORKBENCH_TOOLBAR = "Workbench"
 
 
 class _FileMenu:
-    """Adds the two opens after File > Open in every workbench."""
+    """Adds the two opens after File > Open, and the two switches after
+    View > Workbench, in every workbench."""
 
     def modifyMenuBar(self):  # noqa: N802 (FreeCAD API)
         # Each goes straight after Open, so the last one listed comes first.
         return [{"insert": OPEN_IN_FREECAD, "menuItem": "Std_Open", "after": ""},
-                {"insert": OPEN_IN_KIDS, "menuItem": "Std_Open", "after": ""}]
+                {"insert": OPEN_IN_KIDS, "menuItem": "Std_Open", "after": ""},
+                {"insert": SWITCH_TO_FREECAD, "menuItem": "Std_Workbench", "after": ""},
+                {"insert": SWITCH_TO_KIDS, "menuItem": "Std_Workbench", "after": ""}]
+
+    def modifyToolBars(self):  # noqa: N802 (FreeCAD API)
+        # Beside the workbench selector. Kids mode hides that toolbar; its own
+        # toolbar ends with the way back.
+        return [{"append": SWITCH_TO_KIDS, "toolBar": WORKBENCH_TOOLBAR}]
 
 
 def start():
@@ -183,6 +249,8 @@ def start():
     FreeCADGui.addCommand(OPEN_IN_FREECAD, _OpenIn(
         kdoc.TO_REGULAR, "Open in FreeCAD mode…",
         "Open a file in ordinary FreeCAD, even one made in kids mode"))
+    FreeCADGui.addCommand(SWITCH_TO_KIDS, _Switch(True))
+    FreeCADGui.addCommand(SWITCH_TO_FREECAD, _Switch(False))
     FreeCADGui.addWorkbenchManipulator(_FileMenu())
     _observer = _Observer()
     FreeCAD.addDocumentObserver(_observer)

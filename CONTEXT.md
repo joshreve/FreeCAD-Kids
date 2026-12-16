@@ -45,7 +45,8 @@ freecad/kids/
   tiers.py      Classifies every object: NATIVE / FOREIGN / SCAFFOLDING.
                 Scaffolding suppression is a hard requirement, not polish.
   modes.py      Open-time mode: kids files open in kids mode; File > Open in
-                kids / FreeCAD mode. (Decision: doc.open_action, GUI-free.)
+                kids / FreeCAD mode; live Kids mode / FreeCAD mode switch.
+                (Decision: doc.open_action, GUI-free.)
   shell.py      UI takeover. HIGHEST-RISK FILE IN THE PROJECT.
   catalog.py    The shelf's shapes (primitives and ready-made outlines).
                 placement.py: resting them on the ground.
@@ -117,7 +118,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **395 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **396 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -458,3 +459,26 @@ GUI probes: kids file from Part switches in; regular file in kids stays;
 both overrides, already-open and fresh; new blank document changes nothing;
 FreeCAD started with a kids file on the command line comes up in kids mode
 with the shelf.
+
+**Live mode switching (2026-12-16).** `modes.switch_to_kids` /
+`switch_to_freecad`: commands **Kids mode** (appended to the "Workbench"
+toolbar beside the selector, via the manipulator's `modifyToolBars`) and
+**FreeCAD mode** (last on the Kids Build toolbar and the Kids menu); both in
+View after Workbench, each greyed when it is the current mode. Same open
+documents, nothing reloaded: selection, camera, undo history kept; the
+action bar picks the selection up; a Draw or Blocks tool in progress is
+stopped on the way out (shelf.hide disarms). Leaving goes to the last other
+workbench. `slotActivateDocument` refreshes the shelf's level for the
+document in front (kids mode only; a tab change never switches modes).
+
+**Shell bug found and fixed on the way (pre-existing).** On a fresh profile
+FreeCAD re-applies the saved toolbar visibility a moment after kids mode
+activates, so File/Edit/View/Workbench/Structure/Help came back. The old
+scratch profile hid this (those toolbars were saved hidden there). Fix:
+`shell.activate` also sets each hidden toolbar's preference to False and the
+Kids toolbar's to True; restore writes the recorded preferences back, as
+before. Dock preferences are keyed differently (`Std_ComboView` vs the
+"Model" objectName) and are left alone. Verified on fresh profiles: kids
+mode shows only Kids Build and stays so; leaving restores all; quitting in
+kids mode then restarting comes back clean. Probe shell changes on a brand-new
+`-u` profile, not only the long-lived scratch one.

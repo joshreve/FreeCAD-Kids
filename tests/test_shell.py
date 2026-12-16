@@ -224,3 +224,13 @@ def test_preference_keys_added_during_kids_mode_are_removed(fc):
     fc.params("toolbars").SetBool("Toolbar Born In Kids Mode", False)
     leave_kids_for(fc, PD)
     assert fc.param_snapshot() == before
+
+
+def test_freecad_reapplying_preferences_does_not_undo_the_takeover(fc):
+    # Measured on 26.3 with a fresh profile: a moment after kids mode starts,
+    # FreeCAD re-applies the saved toolbar preferences, which said "visible".
+    enter_kids(fc)
+    fc.reapply_params()
+    assert fc.visible_bars() == sorted(KIDS)
+    leave_kids_for(fc, PD)
+    assert fc.visible_bars() == sorted(GLOBAL + PD)

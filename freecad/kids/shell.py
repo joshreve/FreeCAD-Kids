@@ -36,6 +36,12 @@ Two facts about FreeCAD's workbench switching, measured on 26.3, shape this:
   stay hidden from the next start onwards. So the takeover also records both
   parameter groups while they still hold the user's real preferences, and
   writes them back on restore.
+- The same re-apply happens a moment after *entering* kids mode: with a fresh
+  profile (every toolbar saved as visible) the global toolbars came straight
+  back. So the takeover also marks each toolbar it hid as hidden in those
+  preferences until restore puts the recorded ones back. Toolbar preferences
+  are keyed by objectName; dock preferences are not (``Std_ComboView`` for the
+  "Model" dock), so docks are left to the hiding alone.
 
 Docks are matched by ``objectName``, which is stable. Their window titles are
 user-visible text that changes between releases and translations.
@@ -227,6 +233,11 @@ def activate():
     params = _read_params()
     hidden = _hide_chrome(window)
     hidden["params"] = params
+    toolbars = FreeCAD.ParamGet(_PARAM_GROUPS["toolbars"])
+    for name in hidden["toolbars"]:
+        toolbars.SetBool(name, False)        # so FreeCAD's re-apply keeps them hidden
+    for name in KIDS_TOOLBARS:
+        toolbars.SetBool(name, True)         # ...and keeps ours showing
     # Keep anything recorded earlier: a second activation, or a record left on
     # disk by a session that crashed in kids mode.
     earlier = _hidden if _hidden is not None else _read_disk()
