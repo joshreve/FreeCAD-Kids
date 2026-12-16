@@ -22,7 +22,7 @@ The shape stays the same native primitive with ordinary parameters.
 from dataclasses import dataclass
 
 import FreeCAD
-from freecad.kids import bbox
+from freecad.kids import bbox, outline
 
 MIN_SIZE = 1.0      # mm: no side may shrink below this
 
@@ -38,6 +38,7 @@ class Handle:
 _X, _Y, _Z = "x", "y", "z"
 _WEDGE_X = ("Xmin", "Xmax", "X2min", "X2max")
 _WEDGE_Z = ("Zmin", "Zmax", "Z2min", "Z2max")
+_OUTLINE = "outline:"
 
 #: Handles per native type. A Part::Wedge is built along its own +Y; the
 #: shelf stands it up, so its Y handle is the one that points at the sky.
@@ -62,6 +63,11 @@ HANDLES = {
     "Part::Ellipsoid": (Handle("length", "Length", _X, ("Radius2",)),
                         Handle("width", "Width", _Y, ("Radius3",)),
                         Handle("height", "Height", _Z, ("Radius1",))),
+    # A drawn outline lifted up (freecad.kids.outline). "outline:x" scales the
+    # outline's corners along x instead of a parameter.
+    "Part::Extrusion": (Handle("length", "Length", _X, (_OUTLINE + "x",)),
+                        Handle("width", "Width", _Y, (_OUTLINE + "y",)),
+                        Handle("height", "Height", _Z, ("LengthFwd",))),
 }
 
 
@@ -89,9 +95,28 @@ SETTINGS = {
 _UNIT = {_X: FreeCAD.Vector(1, 0, 0), _Y: FreeCAD.Vector(0, 1, 0), _Z: FreeCAD.Vector(0, 0, 1)}
 
 
+def _param(obj, name):
+    if name.startswith(_OUTLINE):
+        return tuple(outline.points(obj.Base))
+    value = getattr(obj, name)
+    return value.Value if hasattr(value, "Value") else float(value)
+
+
+def _set_param(obj, name, start, factor):
+    if name.startswith(_OUTLINE):
+        i = "xy".index(name[len(_OUTLINE):])
+        outline.set_points(obj.Base, [tuple(c * factor if k == i else c for k, c in enumerate(p))
+                                      for p in start])
+    else:
+        setattr(obj, name, start * factor)
+
+
 def handles_for(obj):
     """The size handles a shape offers; empty if it cannot be resized here."""
-    return HANDLES.get(getattr(obj, "TypeId", None), ())
+    type_id = getattr(obj, "TypeId", None)
+    if type_id == outline.EXTRUSION and not outline.is_lifted(obj):
+        return ()                     # someone else's extrusion: not ours to stretch
+    return HANDLES.get(type_id, ())
 
 
 def can_resize(obj):
@@ -238,8 +263,7 @@ def begin(obj, handle):
         obj.Radius3 = obj.Radius2.Value      # write out "same as Radius2"
         obj.Document.recompute()
     return Start(
-        params={p: getattr(obj, p).Value if hasattr(getattr(obj, p), "Value")
-                else float(getattr(obj, p)) for p in handle.params},
+        params={p: _param(obj, p) for p in handle.params},
         placement=FreeCAD.Placement(obj.Placement),
         box=local_box(obj),
         zmin=bbox.tight(obj.Shape).ZMin,
@@ -261,7 +285,7 @@ def resize(obj, handle, start, pull, step=1.0):
     new = max(MIN_SIZE, _snap(old + pull, step))
     factor = new / old
     for name, value in start.params.items():
-        setattr(obj, name, value * factor)
+        _set_param(obj, name, value, factor)
     _keep_torus_valid(obj)
 
     # Geometry along the axis scaled about the shape's own origin: put the

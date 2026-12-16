@@ -139,7 +139,8 @@ def duplicate(doc, obj, gap=GAP):
 def pairs(original, copy):
     """(original, copy) for an object and every part under it, in step.
 
-    Walks the boolean tree kids mode builds (Part::Cut, Part::MultiFuse), so
+    Walks the boolean tree kids mode builds (Part::Cut, Part::MultiFuse, and a
+    drawing's outline under its Part::Extrusion), so
     view settings such as colour can follow the copy.
     """
     yield original, copy
@@ -150,3 +151,7 @@ def pairs(original, copy):
     elif original.TypeId == "Part::MultiFuse" and copy.TypeId == "Part::MultiFuse":
         for a, b in zip(original.Shapes, copy.Shapes, strict=False):
             yield from pairs(a, b)
+    elif original.TypeId == "Part::Extrusion" and copy.TypeId == "Part::Extrusion":
+        a, b = getattr(original, "Base", None), getattr(copy, "Base", None)
+        if a is not None and b is not None and a is not b:
+            yield a, b                # the outline: keeps it hidden in the copy

@@ -15,14 +15,16 @@ can hold. Each primitive gets that new Placement and stays fully editable.
 A group is mirrored by doing this to every primitive inside it, allowing for
 the groups' own Placements on the way down.
 
-The own planes come from each type's parameters (``own_symmetry``). Testing
+The own planes come from each type's parameters (``own_symmetry``). A drawn
+outline (freecad.kids.outline) has none, so its outline is flipped across its
+own middle instead: the same "own mirror", done to the geometry. Testing
 for symmetry geometrically was tried and dropped: OCCT booleans are unreliable
 on ellipsoids, and point checks took seconds per egg. No FreeCADGui here.
 """
 import math
 
 import FreeCAD
-from freecad.kids import bbox
+from freecad.kids import bbox, outline
 
 AXES = "xyz"
 _TOL = 1e-9
@@ -67,8 +69,12 @@ def _value(obj, prop):
 
 def own_symmetry(obj):
     """A mirror (Matrix, in the shape's own frame) that leaves it unchanged,
-    or None if kids mode knows none."""
+    or None if kids mode knows none. A drawing is not symmetric in general,
+    but its outline can be flipped to match: see ``mirror``."""
     t = obj.TypeId
+    if outline.is_lifted(obj):
+        pts = outline.points(obj.Base)
+        return _reflection(0, (min(p[0] for p in pts) + max(p[0] for p in pts)) / 2.0)
     if t in _SWEPT:
         return _upright_reflection(_value(obj, _SWEPT[t]) / 2.0)
     if t == "Part::Box":
@@ -142,6 +148,8 @@ def mirror(objects, axis, about=None):
             m = m.multiply(own)
             plan.append((leaf, FreeCAD.Placement(m)))
     for leaf, placement in plan:
+        if outline.is_lifted(leaf):
+            outline.flip(leaf)        # the own mirror, done to the outline itself
         leaf.Placement = placement
     if objects:
         objects[0].Document.recompute()

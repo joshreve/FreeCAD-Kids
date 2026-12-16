@@ -25,7 +25,12 @@ GROUPS = (
     "Part::Cut",
 )
 
-NATIVE_TYPES = PRIMITIVES + GROUPS
+#: A drawn outline lifted into a solid (freecad.kids.outline).
+LIFTED = (
+    "Part::Extrusion",
+)
+
+NATIVE_TYPES = PRIMITIVES + GROUPS + LIFTED
 
 #: Datum and origin furniture that must never reach a child's screen.
 SCAFFOLDING_TYPES = (
