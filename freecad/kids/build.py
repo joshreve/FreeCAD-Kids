@@ -1,6 +1,6 @@
 """Building actions, shared by the action bar and the toolbar commands.
 
-Hole, Group, Ungroup, Duplicate and Drop: each is one undo step, keeps the view in
+Hole, Group, Ungroup, Duplicate, Drop and Mirror: each is one undo step, keeps the view in
 step (a hole looks see-through, a copy keeps its colour, parts come back into
 view when a group is split) and leaves the result selected, so the action bar
 follows it. The document work itself is in roles and placement (GUI-free).
@@ -10,7 +10,7 @@ import contextlib
 import FreeCADGui
 
 import FreeCAD
-from freecad.kids import placement, roles
+from freecad.kids import mirror, placement, roles
 
 HOLE_TRANSPARENCY = 70      # percent: a hole is a ghost of a shape, never colour alone
 
@@ -126,6 +126,32 @@ def drop(objects):
         for obj in lifted:
             placement.drop(obj)
     return lifted
+
+
+#: The three flips, in the words the bar uses.
+FLIPS = (
+    ("x", "Flip left \u2194 right"),
+    ("y", "Flip front \u2194 back"),
+    ("z", "Flip upside down"),
+)
+
+
+_UNDO_FLIP = {"x": "Flip left-right", "y": "Flip front-back", "z": "Flip upside down"}
+
+
+def can_mirror(objects):
+    return bool(objects) and all(mirror.can_mirror(o) for o in objects)
+
+
+def flip(objects, axis):
+    """Mirror the shapes as one arrangement about their middle. One undo step.
+    The shapes keep their place and size; on the floor they stay on it."""
+    if not can_mirror(objects):
+        FreeCAD.Console.PrintWarning("Kids: this shape cannot be flipped.\n")
+        return False
+    with _step(objects[0].Document, _UNDO_FLIP[axis]):
+        mirror.mirror(objects, axis)
+    return True
 
 
 def duplicate(objects):

@@ -14,6 +14,8 @@ Select one shape and a small bar appears beside it in the 3D view:
 - **Hole** (pressed = a hole, shown see-through), **Duplicate** (a copy beside
   it), **Ungroup** for a group. With several shapes selected: **Group**, Hole,
   Duplicate.
+- **Mirror**: flip left-right, front-back or upside down (several shapes
+  flip together, as one arrangement).
 - **Drop**, only while a selected shape is off the floor (lifted, or sunk
   into it): puts each one straight down onto the floor.
 
@@ -176,6 +178,20 @@ class ColourMenu(QtWidgets.QMenu):
         self.close()
 
 
+def flip_menu(parent, on_pick):
+    """The three flips, big enough for a child's click. on_pick(axis)."""
+    menu = QtWidgets.QMenu(parent)
+    menu.setAttribute(QtCore.Qt.WA_DeleteOnClose)
+    font = menu.font()
+    font.setPointSizeF(font.pointSizeF() * 1.3)
+    menu.setFont(font)
+    menu.setStyleSheet("QMenu::item { padding: 10px 24px; }")
+    for axis, text in build.FLIPS:
+        action = menu.addAction(text)
+        action.triggered.connect(lambda _c=False, axis=axis: on_pick(axis))
+    return menu
+
+
 class ActionBar(QtWidgets.QFrame):
     def __init__(self, parent):
         super().__init__(parent)
@@ -203,6 +219,8 @@ class ActionBar(QtWidgets.QFrame):
         self.group_btn = _button("Group", "group.svg")
         self.group_btn.setToolTip("Join the selected shapes, cutting out any holes")
         self.ungroup_btn = _button("Ungroup", "ungroup.svg")
+        self.mirror_btn = _button("Mirror", "mirror.svg")
+        self.mirror_btn.setToolTip("Flip the shape the other way round")
         self.drop_btn = _button("Drop", "drop.svg")
         self.drop_btn.setToolTip("Put the shape down on the floor")
         self.numbers_btn = _button("Numbers", checkable=True)
@@ -219,7 +237,8 @@ class ActionBar(QtWidgets.QFrame):
         self.fields = {}
         self.done_btn = _button("Done")
         for w in (self.move_btn, self.resize_btn, self.colour_btn, self.hole_btn,
-                  self.duplicate_btn, self.group_btn, self.ungroup_btn, self.drop_btn,
+                  self.duplicate_btn, self.group_btn, self.ungroup_btn, self.mirror_btn,
+                  self.drop_btn,
                   self.numbers_btn,
                   self.snap_label, self.snap, self.sizes, self.done_btn):
             lay.addWidget(w)
@@ -321,6 +340,7 @@ class Controller(QtCore.QObject):
             self.bar.group_btn.clicked.connect(lambda: build.group(list(self.many)))
             self.bar.ungroup_btn.clicked.connect(lambda: build.ungroup(self._targets()))
             self.bar.drop_btn.clicked.connect(self._drop_clicked)
+            self.bar.mirror_btn.clicked.connect(self.pick_flip)
             self.bar.numbers_btn.toggled.connect(self._numbers_toggled)
             self.bar.done_btn.clicked.connect(self.done)
             self.bar.snap.currentIndexChanged.connect(
@@ -343,6 +363,7 @@ class Controller(QtCore.QObject):
         bar.duplicate_btn.setVisible(idle)
         bar.group_btn.setVisible(idle and len(self.many) > 1)
         bar.ungroup_btn.setVisible(idle and any(build.can_ungroup(o) for o in targets))
+        bar.mirror_btn.setVisible(idle and build.can_mirror(targets))
         self._drop_seen = None
         self._check_drop()
         bar.numbers_btn.setVisible(self.mode == MOVING)
@@ -608,6 +629,18 @@ class Controller(QtCore.QObject):
         if bar.drop_btn.isHidden() == wanted:
             bar.drop_btn.setVisible(wanted)
             bar.adjustSize()
+
+    def pick_flip(self):
+        if self.bar is None or not self._targets():
+            return
+        btn = self.bar.mirror_btn
+        menu = flip_menu(self.bar, self._flip)
+        menu.popup(btn.mapToGlobal(QtCore.QPoint(0, btn.height())))
+        self.flip_shown = menu          # for tests and probes
+
+    def _flip(self, axis):
+        build.flip(self._targets(), axis)
+        self._update()
 
     def _drop_clicked(self):
         build.drop(self._targets())

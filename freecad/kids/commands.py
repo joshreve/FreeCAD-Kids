@@ -10,7 +10,7 @@ ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")
 
 SHAPE_COMMANDS = [shape.command for shape in catalog.SHAPES]
 BUILD_COMMANDS = ["Kids_Move", "Kids_Resize", "Kids_ToggleHole", "Kids_Duplicate", "Kids_Group",
-                  "Kids_Ungroup", "Kids_Drop", "Kids_Grid"]
+                  "Kids_Ungroup", "Kids_Mirror", "Kids_Drop", "Kids_Grid"]
 
 
 def add_shape(shape, at=None):
@@ -162,6 +162,29 @@ class _Ungroup:
         build.ungroup(FreeCADGui.Selection.getSelection())
 
 
+class _Mirror:
+    """Flip the selection; asks which way with the same menu as the bar."""
+
+    def GetResources(self):
+        return {
+            "MenuText": "Mirror",
+            "ToolTip": "Flip the selected shapes left-right, front-back or upside down",
+            "Pixmap": os.path.join(ICONS, "mirror.svg"),
+        }
+
+    def IsActive(self):
+        return bool(FreeCADGui.Selection.getSelection())
+
+    def Activated(self):
+        from PySide6 import QtGui
+
+        from freecad.kids import actionbar
+        objects = [o for o in FreeCADGui.Selection.getSelection() if hasattr(o, "Shape")]
+        menu = actionbar.flip_menu(FreeCADGui.getMainWindow(),
+                                   lambda axis: build.flip(objects, axis))
+        menu.popup(QtGui.QCursor.pos())
+
+
 class _Drop:
     def GetResources(self):
         return {
@@ -207,5 +230,6 @@ def register():
     FreeCADGui.addCommand("Kids_Duplicate", _Duplicate())
     FreeCADGui.addCommand("Kids_Group", _Group())
     FreeCADGui.addCommand("Kids_Ungroup", _Ungroup())
+    FreeCADGui.addCommand("Kids_Mirror", _Mirror())
     FreeCADGui.addCommand("Kids_Drop", _Drop())
     FreeCADGui.addCommand("Kids_Grid", _Grid())

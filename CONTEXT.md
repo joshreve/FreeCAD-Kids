@@ -49,6 +49,7 @@ freecad/kids/
   sizing.py     Resize maths: pull a side by d, the far side moves d; shape
                 settings (Top, Sides, Angle); centre position. GUI-free.
   bbox.py       Tight bounding boxes. Use it, not BoundBox / optimalBoundingBox.
+  mirror.py     Mirror by Placement only (each primitive's own symmetry plane).
   resize.py     The 3D arrow size handles (Coin drawing + Qt event filter).
   colours.py    The named colour palette.
   build.py      Hole / Group / Ungroup / Duplicate for bar and toolbar (GUI side).
@@ -106,7 +107,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **171 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **214 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -268,6 +269,22 @@ changes, so it reappears after undo or a move in FreeCAD's tool. Also the
 lifted cylinder together, undo, toolbar command, no empty undo step. The probe
 caught the display-mesh bbox error above.
 
-Open in A2: the user's hands-on test of the bar and handles; Align; Mirror;
+**Mirror (2026-12-15):** no Part::Mirroring, no negative scale. Each
+primitive is symmetric about a plane of its own (from its parameters: the
+middle of a swept shape's angle, a box's middle, a prism's mid-height, a
+balanced wedge's ridge), so world mirror . Placement . own mirror is a proper
+move-and-turn: a new Placement, everything stays editable. Groups: every
+primitive inside, allowing for the group Placements above it. Several
+shapes flip as one arrangement about their joint middle. An unbalanced wedge
+(not on the shelf) is refused unchanged. Bar **Mirror** opens a menu: Flip
+left-right / front-back / upside down; also `Kids_Mirror` (menu at the
+cursor). Undo "Flip left-right" etc. Geometric symmetry tests were tried and
+dropped: OCCT `common()` is unreliable on ellipsoids (an exact egg mirror read
+32 % off) and point classification took ~20 s per egg and failed on a torus.
+Tests compare with OCCT's `Shape.mirror` by surface distance both ways.
+GUI probe: turned roof (vertices match), two shapes swap ends, a holed group
+upside down from the toolbar, undo.
+
+Open in A2: the user's hands-on test of the bar and handles; Align;
 FreeCAD's transform snapping (0.1 mm default) could follow
 `SnapMM`.
