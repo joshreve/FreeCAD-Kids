@@ -50,6 +50,7 @@ freecad/kids/
                 settings (Top, Sides, Angle); centre position. GUI-free.
   bbox.py       Tight bounding boxes. Use it, not BoundBox / optimalBoundingBox.
   mirror.py     Mirror by Placement only (each primitive's own symmetry plane).
+  align.py      Line shapes up on the selection's edge or centre (GUI-free).
   resize.py     The 3D arrow size handles (Coin drawing + Qt event filter).
   colours.py    The named colour palette.
   build.py      Hole / Group / Ungroup / Duplicate for bar and toolbar (GUI side).
@@ -107,7 +108,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **214 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **226 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -285,6 +286,15 @@ Tests compare with OCCT's `Shape.mirror` by surface distance both ways.
 GUI probe: turned roof (vertices match), two shapes swap ends, a holed group
 upside down from the toolbar, undo.
 
-Open in A2: the user's hands-on test of the bar and handles; Align;
+**Align (2026-12-15):** two or more shapes; they line up with the whole
+selection's tight box (min / centre / max per axis), each sliding along that
+axis only, groups as a whole. Bar **Align** opens a 3 x 3 panel (rows
+left-right, front-back tilted, up-down standing; pictures drawn in code by
+`_align_icon`); also `Kids_Align` at the cursor. Undo "Align right edges",
+"Align centres front-back", "Align tops"; already lined up: no step. Lining
+up tops can lift shapes; Drop then offers itself. GUI probe: all nine
+choices listed, right edges and tops exact, toolbar command, undo.
+
+Open in A2: the user's hands-on test of the bar and handles;
 FreeCAD's transform snapping (0.1 mm default) could follow
 `SnapMM`.

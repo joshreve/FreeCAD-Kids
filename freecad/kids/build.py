@@ -1,6 +1,6 @@
 """Building actions, shared by the action bar and the toolbar commands.
 
-Hole, Group, Ungroup, Duplicate, Drop and Mirror: each is one undo step, keeps the view in
+Hole, Group, Ungroup, Duplicate, Drop, Mirror and Align: each is one undo step, keeps the view in
 step (a hole looks see-through, a copy keeps its colour, parts come back into
 view when a group is split) and leaves the result selected, so the action bar
 follows it. The document work itself is in roles and placement (GUI-free).
@@ -10,7 +10,7 @@ import contextlib
 import FreeCADGui
 
 import FreeCAD
-from freecad.kids import mirror, placement, roles
+from freecad.kids import align, mirror, placement, roles
 
 HOLE_TRANSPARENCY = 70      # percent: a hole is a ghost of a shape, never colour alone
 
@@ -152,6 +152,18 @@ def flip(objects, axis):
     with _step(objects[0].Document, _UNDO_FLIP[axis]):
         mirror.mirror(objects, axis)
     return True
+
+
+def line_up(objects, axis, where):
+    """Line the shapes up (align.align) as one undo step, named for what
+    happened ("Align left edges"). Nothing to do: no step."""
+    if len(objects) < 2 or align.lined_up(objects, axis, where):
+        return []
+    name = align.NAMES[axis][align.WHERE.index(where)].lower()
+    if where == "mid" and axis != "z":      # "centres" both ways: say which
+        name += " left-right" if axis == "x" else " front-back"
+    with _step(objects[0].Document, "Align " + name):
+        return align.align(objects, axis, where)
 
 
 def duplicate(objects):

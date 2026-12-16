@@ -14,6 +14,9 @@ Select one shape and a small bar appears beside it in the 3D view:
 - **Hole** (pressed = a hole, shown see-through), **Duplicate** (a copy beside
   it), **Ungroup** for a group. With several shapes selected: **Group**, Hole,
   Duplicate.
+- **Align** (two or more shapes): a panel of nine choices, lining their left
+  edges, centres or right edges up (and front to back, bottom to top) with
+  the selection's.
 - **Mirror**: flip left-right, front-back or upside down (several shapes
   flip together, as one arrangement).
 - **Drop**, only while a selected shape is off the floor (lifted, or sunk
@@ -35,7 +38,7 @@ import FreeCADGui
 from PySide6 import QtCore, QtGui, QtWidgets
 
 import FreeCAD
-from freecad.kids import build, colours, resize, sizing
+from freecad.kids import align, build, colours, resize, sizing
 
 ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")
 PREFS = resize.PREFS
@@ -178,6 +181,87 @@ class ColourMenu(QtWidgets.QMenu):
         self.close()
 
 
+def _align_icon(axis, where, size=40):
+    """Three bars of different lengths lined up one way, with a yellow guide
+    line where they meet. Up-down choices stand up; front-back ones are tilted."""
+    pix = QtGui.QPixmap(size, size)
+    pix.fill(QtCore.Qt.transparent)
+    p = QtGui.QPainter(pix)
+    p.setRenderHint(QtGui.QPainter.Antialiasing)
+    if axis == "y":       # front-back: tilted like the floor in the usual view
+        p.translate(size / 2, size / 2)
+        p.rotate(-35)
+        p.scale(0.82, 0.82)
+        p.translate(-size / 2, -size / 2)
+    m, thick, gap = 5, 7, 4
+    full = size - 2 * m
+    lengths = (full, full * 0.55, full * 0.8)
+    standing = axis == "z"
+    for k, n in enumerate(lengths):
+        start = {"min": m, "mid": m + (full - n) / 2, "max": m + full - n}[where]
+        across = m + 2 + k * (thick + gap)
+        if standing:      # bars stand up; bottoms are at the bottom of the icon
+            rect = QtCore.QRectF(across, size - start - n, thick, n)
+        else:
+            rect = QtCore.QRectF(start, across, n, thick)
+        p.setPen(QtCore.Qt.NoPen)
+        p.setBrush(QtGui.QColor("#4C9AFF"))
+        p.drawRoundedRect(rect, 2, 2)
+    guide = {"min": m, "mid": size / 2, "max": size - m}[where]
+    p.setPen(QtGui.QPen(QtGui.QColor("#F5B400"), 2.5))
+    if standing:
+        p.drawLine(QtCore.QPointF(1, size - guide), QtCore.QPointF(size - 1, size - guide))
+    else:
+        p.drawLine(QtCore.QPointF(guide, 1), QtCore.QPointF(guide, size - 1))
+    p.end()
+    return QtGui.QIcon(pix)
+
+
+class AlignMenu(QtWidgets.QMenu):
+    """Nine ways to line shapes up: a row per direction. Emits picked(axis,
+    where) and closes."""
+
+    picked = QtCore.Signal(str, str)
+
+    ROWS = (("x", "Left \u2194 right"), ("y", "Front \u2194 back"), ("z", "Up \u2195 down"))
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setAttribute(QtCore.Qt.WA_DeleteOnClose)
+        panel = QtWidgets.QWidget()
+        lay = QtWidgets.QGridLayout(panel)
+        lay.setContentsMargins(8, 8, 8, 8)
+        lay.setHorizontalSpacing(4)
+        lay.setVerticalSpacing(6)
+        self.choices = {}
+        for row, (axis, title) in enumerate(self.ROWS):
+            label = QtWidgets.QLabel(title)
+            font = label.font()
+            font.setPointSizeF(font.pointSizeF() * 1.15)
+            label.setFont(font)
+            lay.addWidget(label, row, 0)
+            for col, where in enumerate(align.WHERE):
+                name = align.NAMES[axis][col]
+                b = QtWidgets.QToolButton()
+                b.setIcon(_align_icon(axis, where))
+                b.setIconSize(QtCore.QSize(40, 40))
+                b.setText(name)
+                b.setToolButtonStyle(QtCore.Qt.ToolButtonTextUnderIcon)
+                b.setMinimumSize(84, 66)            # a fingertip
+                b.setToolTip("Line up the " + name.lower())
+                b.setAccessibleName("Align " + name.lower())
+                b.clicked.connect(lambda _c=False, a=axis, w=where: self._pick(a, w))
+                lay.addWidget(b, row, col + 1)
+                self.choices[(axis, where)] = b
+        action = QtWidgets.QWidgetAction(self)
+        action.setDefaultWidget(panel)
+        self.addAction(action)
+
+    def _pick(self, axis, where):
+        self.picked.emit(axis, where)
+        self.close()
+
+
 def flip_menu(parent, on_pick):
     """The three flips, big enough for a child's click. on_pick(axis)."""
     menu = QtWidgets.QMenu(parent)
@@ -219,6 +303,8 @@ class ActionBar(QtWidgets.QFrame):
         self.group_btn = _button("Group", "group.svg")
         self.group_btn.setToolTip("Join the selected shapes, cutting out any holes")
         self.ungroup_btn = _button("Ungroup", "ungroup.svg")
+        self.align_btn = _button("Align", "align.svg")
+        self.align_btn.setToolTip("Line the selected shapes up")
         self.mirror_btn = _button("Mirror", "mirror.svg")
         self.mirror_btn.setToolTip("Flip the shape the other way round")
         self.drop_btn = _button("Drop", "drop.svg")
@@ -237,7 +323,8 @@ class ActionBar(QtWidgets.QFrame):
         self.fields = {}
         self.done_btn = _button("Done")
         for w in (self.move_btn, self.resize_btn, self.colour_btn, self.hole_btn,
-                  self.duplicate_btn, self.group_btn, self.ungroup_btn, self.mirror_btn,
+                  self.duplicate_btn, self.group_btn, self.ungroup_btn, self.align_btn,
+                  self.mirror_btn,
                   self.drop_btn,
                   self.numbers_btn,
                   self.snap_label, self.snap, self.sizes, self.done_btn):
@@ -341,6 +428,7 @@ class Controller(QtCore.QObject):
             self.bar.ungroup_btn.clicked.connect(lambda: build.ungroup(self._targets()))
             self.bar.drop_btn.clicked.connect(self._drop_clicked)
             self.bar.mirror_btn.clicked.connect(self.pick_flip)
+            self.bar.align_btn.clicked.connect(self.pick_align)
             self.bar.numbers_btn.toggled.connect(self._numbers_toggled)
             self.bar.done_btn.clicked.connect(self.done)
             self.bar.snap.currentIndexChanged.connect(
@@ -364,6 +452,7 @@ class Controller(QtCore.QObject):
         bar.group_btn.setVisible(idle and len(self.many) > 1)
         bar.ungroup_btn.setVisible(idle and any(build.can_ungroup(o) for o in targets))
         bar.mirror_btn.setVisible(idle and build.can_mirror(targets))
+        bar.align_btn.setVisible(idle and len(self.many) > 1)
         self._drop_seen = None
         self._check_drop()
         bar.numbers_btn.setVisible(self.mode == MOVING)
@@ -637,6 +726,19 @@ class Controller(QtCore.QObject):
         menu = flip_menu(self.bar, self._flip)
         menu.popup(btn.mapToGlobal(QtCore.QPoint(0, btn.height())))
         self.flip_shown = menu          # for tests and probes
+
+    def pick_align(self):
+        if self.bar is None or len(self.many) < 2:
+            return
+        btn = self.bar.align_btn
+        menu = AlignMenu(self.bar)
+        menu.picked.connect(self._align)
+        menu.popup(btn.mapToGlobal(QtCore.QPoint(0, btn.height())))
+        self.align_shown = menu         # for tests and probes
+
+    def _align(self, axis, where):
+        build.line_up(list(self.many), axis, where)
+        self._update()
 
     def _flip(self, axis):
         build.flip(self._targets(), axis)

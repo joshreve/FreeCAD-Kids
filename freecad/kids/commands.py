@@ -10,7 +10,7 @@ ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")
 
 SHAPE_COMMANDS = [shape.command for shape in catalog.SHAPES]
 BUILD_COMMANDS = ["Kids_Move", "Kids_Resize", "Kids_ToggleHole", "Kids_Duplicate", "Kids_Group",
-                  "Kids_Ungroup", "Kids_Mirror", "Kids_Drop", "Kids_Grid"]
+                  "Kids_Ungroup", "Kids_Align", "Kids_Mirror", "Kids_Drop", "Kids_Grid"]
 
 
 def add_shape(shape, at=None):
@@ -162,6 +162,29 @@ class _Ungroup:
         build.ungroup(FreeCADGui.Selection.getSelection())
 
 
+class _Align:
+    """Line the selection up; the same nine-choice panel as the bar."""
+
+    def GetResources(self):
+        return {
+            "MenuText": "Align",
+            "ToolTip": "Line the selected shapes up by their edges or centres",
+            "Pixmap": os.path.join(ICONS, "align.svg"),
+        }
+
+    def IsActive(self):
+        return len(FreeCADGui.Selection.getSelection()) > 1
+
+    def Activated(self):
+        from PySide6 import QtGui
+
+        from freecad.kids import actionbar
+        objects = [o for o in FreeCADGui.Selection.getSelection() if hasattr(o, "Shape")]
+        menu = actionbar.AlignMenu(FreeCADGui.getMainWindow())
+        menu.picked.connect(lambda axis, where: build.line_up(objects, axis, where))
+        menu.popup(QtGui.QCursor.pos())
+
+
 class _Mirror:
     """Flip the selection; asks which way with the same menu as the bar."""
 
@@ -230,6 +253,7 @@ def register():
     FreeCADGui.addCommand("Kids_Duplicate", _Duplicate())
     FreeCADGui.addCommand("Kids_Group", _Group())
     FreeCADGui.addCommand("Kids_Ungroup", _Ungroup())
+    FreeCADGui.addCommand("Kids_Align", _Align())
     FreeCADGui.addCommand("Kids_Mirror", _Mirror())
     FreeCADGui.addCommand("Kids_Drop", _Drop())
     FreeCADGui.addCommand("Kids_Grid", _Grid())
