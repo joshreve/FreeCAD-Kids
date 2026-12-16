@@ -24,6 +24,22 @@ LEVELS = {
 
 DEFAULT_LEVEL = 2
 
+#: The levels that ship, with the names a parent or teacher sees.
+LEVEL_NAMES = {
+    1: "Blocks",
+    2: "Shapes",
+    3: "Draw & Lift",
+}
+
+
+def ceiling_choices():
+    """The level-ceiling settings, in order: ``(value, text)``; 0 is no limit.
+
+    Level 4 does not ship, so it is not offered: no limit already allows it.
+    """
+    return [(0, "No limit")] + [
+        (level, "Level %d: %s" % (level, name)) for level, name in sorted(LEVEL_NAMES.items())]
+
 
 def _meta(doc):
     # Meta is returned by value; always read-modify-write the whole dict.

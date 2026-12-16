@@ -98,3 +98,15 @@ def _start_modes():
 
 
 _start_modes()
+
+
+def _add_settings():
+    """The Kids page in Edit > Preferences."""
+    try:
+        from freecad.kids import settings
+        settings.register()
+    except Exception as exc:  # never stop FreeCAD starting
+        FreeCAD.Console.PrintError("Kids: settings page not added: %r\n" % (exc,))
+
+
+_add_settings()

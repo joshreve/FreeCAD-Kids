@@ -47,6 +47,8 @@ freecad/kids/
   modes.py      Open-time mode: kids files open in kids mode; File > Open in
                 kids / FreeCAD mode; live Kids mode / FreeCAD mode switch.
                 (Decision: doc.open_action, GUI-free.)
+  settings.py   The Kids page in Edit > Preferences (level ceiling, open
+                kids files in kids mode).
   shell.py      UI takeover. HIGHEST-RISK FILE IN THE PROJECT.
   catalog.py    The shelf's shapes (primitives and ready-made outlines).
                 placement.py: resting them on the ground.
@@ -118,7 +120,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **396 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **397 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -452,8 +454,8 @@ FreeCAD mode…**, one-off overrides (format: `{"insert": cmd, "menuItem":
 "Std_Open", "after": ""}`; `"append"` is not a key). Leaving kids mode goes
 to the last other workbench (MainWindow's `workbenchActivated` signal),
 else `AutoloadModule`, else Part. Settings in `Mod/Kids`:
-`OpenKidsFilesInKids` (default true), `LevelCeiling` (0 = none; its settings
-screen is a later A4 item). Gotcha: `FreeCADGui.open(path)` does nothing
+`OpenKidsFilesInKids` (default true), `LevelCeiling` (0 = none; set on the
+Kids preferences page). Gotcha: `FreeCADGui.open(path)` does nothing
 when called from Python (measured), so `open_in` uses `FreeCAD.openDocument`.
 GUI probes: kids file from Part switches in; regular file in kids stays;
 both overrides, already-open and fresh; new blank document changes nothing;
@@ -482,3 +484,21 @@ before. Dock preferences are keyed differently (`Std_ComboView` vs the
 mode shows only Kids Build and stays so; leaving restores all; quitting in
 kids mode then restarting comes back clean. Probe shell changes on a brand-new
 `-u` profile, not only the long-lived scratch one.
+
+**Level ceiling settings screen (2026-12-16).** `settings.KidsPreferences`, a
+Python preference page (`form`, `loadSettings`, `saveSettings`) registered
+from init_gui with `FreeCADGui.addPreferencePage(cls, "Kids")`; the group
+icon is `preferences-kids.svg`, found through `addIconPath(ICONS)` (FreeCAD
+looks up `preferences-<group lowercased>`). Fields: **Highest level**
+(`doc.ceiling_choices()`: No limit and levels 1-3 from `doc.LEVEL_NAMES`;
+level 4 does not ship, so is not offered) and **Open kids files in kids
+mode**. `modes.set_ceiling` refreshes the shelf at once in kids mode. Not a
+lock: kids mode keeps the menu bar, so anyone can reach the page. The
+ceiling caps the shelf's level, but every shelf is the level-2 one until
+level-specific shelves land, so today it shows only in the stored level.
+Measured: FreeCAD's Reset Page / Reset Group do nothing to a Python page
+(it only resets pref widgets bound to a parameter), so they cannot wipe the
+shell's `ShellRecord` in the same group. Probe (fresh profile): page and
+icon listed, choices, save, cancel leaves values, a level-3 file opened
+from Part with the setting off stays in Part, ceiling 1 caps the shelf in
+kids mode and lifting it shows level 3 at once.

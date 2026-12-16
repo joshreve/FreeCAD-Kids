@@ -53,3 +53,11 @@ def test_shown_level(doc):
     assert kdoc.shown_level(doc) == kdoc.DEFAULT_LEVEL
     kdoc.set_level(doc, 4)
     assert kdoc.shown_level(doc, ceiling=3) == 3
+
+
+def test_the_ceiling_offers_no_limit_and_each_level_that_ships():
+    choices = kdoc.ceiling_choices()
+    assert choices[0] == (0, "No limit")
+    assert [value for value, _text in choices[1:]] == sorted(kdoc.LEVEL_NAMES)
+    assert all(value in kdoc.LEVELS for value, _text in choices[1:])
+    assert choices[1] == (1, "Level 1: Blocks")

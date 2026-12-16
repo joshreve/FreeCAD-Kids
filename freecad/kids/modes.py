@@ -50,8 +50,28 @@ def ceiling():
     return value if value in kdoc.LEVELS else None
 
 
+def set_ceiling(level):
+    """Cap the level this user may open; 0 or None for no limit."""
+    level = level or 0
+    if level and level not in kdoc.LEVELS:
+        raise ValueError("unknown kids level: %r" % (level,))
+    _params().SetInt("LevelCeiling", int(level))
+    _settings_changed()
+
+
 def prefer_kids():
     return _params().GetBool("OpenKidsFilesInKids", True)
+
+
+def set_prefer_kids(on):
+    _params().SetBool("OpenKidsFilesInKids", bool(on))
+
+
+def _settings_changed():
+    """A new ceiling shows at once: the shelf in front follows it."""
+    if in_kids():
+        from freecad.kids import shelf
+        shelf.show()
 
 
 def in_kids():
