@@ -385,6 +385,8 @@ class Shelf(QtWidgets.QDockWidget):
             )
 
     def disarm(self):
+        from freecad.kids import ruler
+        ruler.stop()                          # one tool at a time
         if self.drawing is not None:
             self.drawing.stop()               # calls _drawn
         if self.building is not None:

@@ -25,19 +25,21 @@ class KidsWorkbench(FreeCADGui.Workbench):
 
     def Initialize(self):
         """Build toolbars and menus. Called once, on first activation."""
-        from freecad.kids import commands, gallery, modes, printui, walkthrough
+        from freecad.kids import commands, gallery, modes, printui, ruler, walkthrough
         from freecad.kids.shell import KIDS_TOOLBARS
         commands.register()
         walkthrough.register()
         printui.register()
         gallery.register()
+        ruler.register()
         (build,) = KIDS_TOOLBARS
         self.appendToolbar(build, [gallery.COMMAND, "Separator"] + commands.BUILD_COMMANDS
-                           + ["Separator", printui.COMMAND,
+                           + [ruler.COMMAND, "Separator", printui.COMMAND,
                                                              "Separator", modes.SWITCH_TO_FREECAD])
         self.appendMenu("Kids", [gallery.COMMAND, "Separator"] + commands.SHAPE_COMMANDS
                         + commands.BUILD_COMMANDS
-                        + ["Separator", printui.COMMAND, "Separator", walkthrough.COMMAND,
+                        + [ruler.COMMAND, "Separator", printui.COMMAND, "Separator",
+                           walkthrough.COMMAND,
                            modes.SWITCH_TO_FREECAD])
 
     def Activated(self):
@@ -57,7 +59,8 @@ class KidsWorkbench(FreeCADGui.Workbench):
         walkthrough.show_first_time()        # waits for the gallery, if it shows
 
     def Deactivated(self):
-        from freecad.kids import actionbar, gallery, grid, shelf, shell, walkthrough
+        from freecad.kids import actionbar, gallery, grid, ruler, shelf, shell, walkthrough
+        ruler.stop()
         gallery.hide()
         walkthrough.close()
         grid.stop()

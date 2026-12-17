@@ -51,6 +51,7 @@ freecad/kids/
                 printui.py: the Print button, bed check, save dialog.
   lessons.py    Lessons (data, build, copy to start) and reading files unopened.
                 tools/make_lessons.py writes resources/lessons/*.FCStd.
+  ruler.py      The ruler: two clicks, the distance (and across/deep/up).
   gallery.py    The start gallery (New...): fresh, open, lessons, recent.
   walkthrough.py First-run look round kids mode (Kids > Show me around).
   style.py      The big-icon look: Kids toolbar, shelf, action bar only.
@@ -617,3 +618,15 @@ measured: `saveAs` renames the document after the file; FreeCAD's recent
 list cannot be added to from Python (no API; `FreeCADGui.open` does nothing
 from a macro), so kids mode keeps its own `KidsRecent` (opened or saved kids
 files, `slotFinishSaveDocument`), shown before FreeCAD's MRU entries.
+
+**Ruler (2026-12-16; A5 complete).** `ruler.py`: **Ruler** on the Kids
+toolbar; click two points, each on the shape surface under the mouse
+(`view.getObjectInfo`) or else the floor; an orange line (SoAnnotation,
+unpickable) and a label over the view: "45 mm (across 40, up 20)"
+(`distance_text`, GUI-free and tested: parts under 0.05 mm dropped, tenths
+under 10 mm). The line follows the mouse while choosing the second point; a
+third click starts again; Esc or Ruler again stops. Nothing in the document
+changes (no objects, no undo step: measured). One tool at a time: the
+shelf's `disarm` stops the ruler and starting the ruler disarms the shelf.
+Probe gotcha: on a fresh profile the first-run walkthrough's key filter
+takes Esc first while its card is up (by design), so mark it seen in probes.
