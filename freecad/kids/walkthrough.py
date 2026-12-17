@@ -308,7 +308,9 @@ def show_first_time():
 
 
 def _show_if_still_in_kids():
-    from freecad.kids import modes
+    from freecad.kids import gallery, modes
+    if gallery.panel() is not None or gallery.will_show():
+        return                       # the gallery shows it when it closes
     if modes.in_kids() and _card is None and not seen():
         show()
 

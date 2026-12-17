@@ -25,15 +25,18 @@ class KidsWorkbench(FreeCADGui.Workbench):
 
     def Initialize(self):
         """Build toolbars and menus. Called once, on first activation."""
-        from freecad.kids import commands, modes, printui, walkthrough
+        from freecad.kids import commands, gallery, modes, printui, walkthrough
         from freecad.kids.shell import KIDS_TOOLBARS
         commands.register()
         walkthrough.register()
         printui.register()
+        gallery.register()
         (build,) = KIDS_TOOLBARS
-        self.appendToolbar(build, commands.BUILD_COMMANDS + ["Separator", printui.COMMAND,
+        self.appendToolbar(build, [gallery.COMMAND, "Separator"] + commands.BUILD_COMMANDS
+                           + ["Separator", printui.COMMAND,
                                                              "Separator", modes.SWITCH_TO_FREECAD])
-        self.appendMenu("Kids", commands.SHAPE_COMMANDS + commands.BUILD_COMMANDS
+        self.appendMenu("Kids", [gallery.COMMAND, "Separator"] + commands.SHAPE_COMMANDS
+                        + commands.BUILD_COMMANDS
                         + ["Separator", printui.COMMAND, "Separator", walkthrough.COMMAND,
                            modes.SWITCH_TO_FREECAD])
 
@@ -44,16 +47,18 @@ class KidsWorkbench(FreeCADGui.Workbench):
         leaves the user's FreeCAD looking broken, so the restore path is
         snapshot-based rather than reconstructed.
         """
-        from freecad.kids import actionbar, grid, shelf, shell, style, walkthrough
+        from freecad.kids import actionbar, gallery, grid, shelf, shell, style, walkthrough
         shell.activate()
         shelf.show()  # after the takeover, so it is never recorded as hidden
         style.apply()
         actionbar.start()
         grid.start()
-        walkthrough.show_first_time()
+        gallery.show_if_empty()
+        walkthrough.show_first_time()        # waits for the gallery, if it shows
 
     def Deactivated(self):
-        from freecad.kids import actionbar, grid, shelf, shell, walkthrough
+        from freecad.kids import actionbar, gallery, grid, shelf, shell, walkthrough
+        gallery.hide()
         walkthrough.close()
         grid.stop()
         actionbar.stop()

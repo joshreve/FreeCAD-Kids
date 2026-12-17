@@ -129,6 +129,41 @@ class Shelf(QtWidgets.QDockWidget):
             row.addWidget(button)
         self.levels.idClicked.connect(self.on_pick)
         layout.addWidget(self.picker)
+        # A lesson's steps, when the document in front is one (freecad.kids.lessons).
+        self.lesson = QtWidgets.QFrame(body)
+        self.lesson.setObjectName("KidsLesson")
+        self.lesson.setStyleSheet(
+            "#KidsLesson { border: 2px solid palette(highlight); border-radius: 10px; }")
+        box = QtWidgets.QVBoxLayout(self.lesson)
+        self.lesson_title = QtWidgets.QLabel(self.lesson)
+        font = self.lesson_title.font()
+        font.setBold(True)
+        font.setPointSizeF(font.pointSizeF() * 1.15)
+        self.lesson_title.setFont(font)
+        self.lesson_text = QtWidgets.QLabel(self.lesson)
+        self.lesson_text.setWordWrap(True)
+        font = self.lesson_text.font()
+        font.setPointSizeF(font.pointSizeF() * 1.15)
+        self.lesson_text.setFont(font)
+        row = QtWidgets.QHBoxLayout()
+        self.lesson_back = QtWidgets.QToolButton(self.lesson)
+        self.lesson_back.setText("Back")
+        self.lesson_next = QtWidgets.QToolButton(self.lesson)
+        self.lesson_next.setText("Next")
+        for button in (self.lesson_back, self.lesson_next):
+            button.setMinimumHeight(36)
+            button.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+            button.setFocusPolicy(QtCore.Qt.NoFocus)
+        self.lesson_back.clicked.connect(lambda: self.lesson_step(-1))
+        self.lesson_next.clicked.connect(lambda: self.lesson_step(1))
+        row.addWidget(self.lesson_back)
+        row.addWidget(self.lesson_next)
+        box.addWidget(self.lesson_title)
+        box.addWidget(self.lesson_text)
+        box.addLayout(row)
+        self.lesson.hide()
+        self._lesson_doc = None
+        layout.addWidget(self.lesson)
         self.hint = QtWidgets.QLabel(HINT_IDLE, body)
         self.hint.setWordWrap(True)
         font = self.hint.font()
@@ -222,6 +257,31 @@ class Shelf(QtWidgets.QDockWidget):
                 and level != self.level:
             kdoc.set_level(document, level)
         show()
+
+    # -- a lesson's steps ------------------------------------------------------
+
+    def show_lesson(self, document):
+        """Show the steps of the lesson ``document`` is, or hide the panel."""
+        from freecad.kids import lessons
+        lesson = lessons.lesson_of(document)
+        self._lesson_doc = document.Name if lesson is not None else None
+        if lesson is None:
+            self.lesson.hide()
+            return
+        index = max(0, min(_lesson_steps.get(document.Name, 0), len(lesson.steps) - 1))
+        _lesson_steps[document.Name] = index
+        self.lesson_title.setText("%s  (%d of %d)" % (lesson.title, index + 1, len(lesson.steps)))
+        self.lesson_text.setText(lesson.steps[index])
+        self.lesson_back.setEnabled(index > 0)
+        self.lesson_next.setEnabled(index + 1 < len(lesson.steps))
+        self.lesson.show()
+
+    def lesson_step(self, delta):
+        name = self._lesson_doc
+        if name is None or name not in FreeCAD.listDocuments():
+            return
+        _lesson_steps[name] = _lesson_steps.get(name, 0) + delta
+        self.show_lesson(FreeCAD.getDocument(name))
 
     def idle_hint(self):
         return HINT_IDLE if catalog.shapes_for_level(self.level or kdoc.DEFAULT_LEVEL) \
@@ -362,6 +422,7 @@ def _active_3d_view():
 
 _shelf = None
 _picked = kdoc.DEFAULT_LEVEL   # the level a document not yet stamped shows
+_lesson_steps = {}             # document name -> the lesson step shown
 
 
 def show():
@@ -374,6 +435,10 @@ def show():
     from freecad.kids import modes
     ceiling = modes.ceiling()
     _shelf.set_level(kdoc.shown_level(FreeCAD.ActiveDocument, ceiling, _picked), ceiling)
+    if FreeCAD.ActiveDocument is not None:
+        _shelf.show_lesson(FreeCAD.ActiveDocument)
+    else:
+        _shelf.lesson.hide()
     _shelf.show()
     return _shelf
 

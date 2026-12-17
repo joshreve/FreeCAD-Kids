@@ -136,9 +136,16 @@ def apply(document, override=None):
     return action
 
 
+def _remember_if_kids(document):
+    if document.FileName and kdoc.level_of(document) is not None:
+        from freecad.kids import gallery
+        gallery.remember(document.FileName)
+
+
 def _opened(name, override):
     if name in FreeCAD.listDocuments():
         try:
+            _remember_if_kids(FreeCAD.getDocument(name))
             apply(FreeCAD.getDocument(name), override)
         except Exception as exc:
             FreeCAD.Console.PrintError("Kids: choosing a mode for %s: %r\n" % (name, exc))
@@ -157,8 +164,22 @@ class _Observer:
     def slotActivateDocument(self, _document):  # noqa: N802 (FreeCAD API)
         QtCore.QTimer.singleShot(0, _brought_forward)
 
+    def slotFinishSaveDocument(self, document, _path):  # noqa: N802 (FreeCAD API)
+        try:
+            _remember_if_kids(document)
+        except Exception as exc:
+            FreeCAD.Console.PrintError("Kids: noting a saved file: %r\n" % (exc,))
+
+    def slotDeletedDocument(self, _document):  # noqa: N802 (FreeCAD API)
+        if in_kids():
+            from freecad.kids import gallery
+            gallery.show_if_empty()      # the last one closed: what next?
+
     def slotCreatedDocument(self, document):  # noqa: N802 (FreeCAD API)
         global _override
+        from freecad.kids import gallery
+        if gallery.panel() is not None:
+            QtCore.QTimer.singleShot(0, gallery.hide)   # something is open now
         override, _override = _override, None
         name = document.Name
         QtCore.QTimer.singleShot(0, lambda: _opened(name, override))

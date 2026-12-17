@@ -49,6 +49,9 @@ freecad/kids/
                 (Decision: doc.open_action, GUI-free.)
   printing.py   Export for printing: 3MF a part per colour, or STL (GUI-free).
                 printui.py: the Print button, bed check, save dialog.
+  lessons.py    Lessons (data, build, copy to start) and reading files unopened.
+                tools/make_lessons.py writes resources/lessons/*.FCStd.
+  gallery.py    The start gallery (New...): fresh, open, lessons, recent.
   walkthrough.py First-run look round kids mode (Kids > Show me around).
   style.py      The big-icon look: Kids toolbar, shelf, action bar only.
   settings.py   The Kids page in Edit > Preferences (level ceiling, open
@@ -124,7 +127,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **428 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **445 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -594,3 +597,23 @@ bed, manifold; PrusaSlicer loads each component as its own object but keeps
 the positions (its re-saved 3MF records the source offsets); both read the
 parts closed, volumes summing to the fused STL's. Bambu Studio not installed,
 so untested.
+
+**Start gallery and lessons (2026-12-16).** `lessons.py`: three lessons, one
+per level (tower: four blocks; house: a box with a roof sized through the
+real Resize handles; vase: empty, level 3). `build` makes each through the
+kids API; `tools/make_lessons.py` saves them to `resources/lessons` (rerun
+after changing `build`; a test opens each shipped file in both FreeCADs).
+Files carry only `Meta['KidsLesson']`; the steps stay in code. Starting one
+copies it to `Documents/FreeCAD Kids/<title>.FCStd` (never overwriting:
+"... 2"), opens it in kids mode, then turns the view isometric and fits it
+(the files are made headless, so they carry no view). The shelf shows a
+lesson document's steps with Back/Next (step per document name). Files are
+read unopened from the zip: `Document.xml` Meta and Label, and
+`thumbnails/Thumbnail.png`. `gallery.py`: shown 400 ms after kids mode starts
+with nothing open, when the last document closes (`slotDeletedDocument`), and
+from **New...** (first on the Kids toolbar); a document appearing closes it;
+the first-run walkthrough waits for it (`gallery.will_show`). Gotchas,
+measured: `saveAs` renames the document after the file; FreeCAD's recent
+list cannot be added to from Python (no API; `FreeCADGui.open` does nothing
+from a macro), so kids mode keeps its own `KidsRecent` (opened or saved kids
+files, `slotFinishSaveDocument`), shown before FreeCAD's MRU entries.
