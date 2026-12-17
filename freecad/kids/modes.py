@@ -74,9 +74,19 @@ def _settings_changed():
         shelf.show()
 
 
+def active_workbench():
+    """The active workbench's name, or None. FreeCAD raises AssertionError
+    ("No active workbench") rather than returning None while it starts up
+    (measured on 26.3 with a long-used profile)."""
+    try:
+        wb = FreeCADGui.activeWorkbench()
+    except AssertionError:
+        return None
+    return wb.name() if wb is not None else None
+
+
 def in_kids():
-    wb = FreeCADGui.activeWorkbench()
-    return wb is not None and wb.name() == KIDS_WORKBENCH
+    return active_workbench() == KIDS_WORKBENCH
 
 
 # -- remembering the workbench kids mode was entered from ---------------------------------
@@ -275,6 +285,4 @@ def start():
     _observer = _Observer()
     FreeCAD.addDocumentObserver(_observer)
     FreeCADGui.getMainWindow().workbenchActivated.connect(_workbench_changed)
-    wb = FreeCADGui.activeWorkbench()
-    if wb is not None:
-        _workbench_changed(wb.name())
+    _workbench_changed(active_workbench())

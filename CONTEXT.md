@@ -47,6 +47,7 @@ freecad/kids/
   modes.py      Open-time mode: kids files open in kids mode; File > Open in
                 kids / FreeCAD mode; live Kids mode / FreeCAD mode switch.
                 (Decision: doc.open_action, GUI-free.)
+  style.py      The big-icon look: Kids toolbar, shelf, action bar only.
   settings.py   The Kids page in Edit > Preferences (level ceiling, open
                 kids files in kids mode).
   shell.py      UI takeover. HIGHEST-RISK FILE IN THE PROJECT.
@@ -120,7 +121,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **407 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **410 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -519,3 +520,20 @@ until the event loop deletes them, so set_level removes and hides them first;
 "&" in button text and dock titles is a mnemonic, so it is doubled; the scroll
 area does not pass its contents' width to the dock, so it has a minimum
 width of two tiles (a narrow dock clipped the second column).
+
+**Big-icon stylesheet (2026-12-16).** `style.py` styles only kids-owned
+widgets: the Kids Build toolbar (40 px icons, text under, 44 px targets, set
+on that toolbar in Activated), the shelf body (`#KidsShelfBody`) and the
+action bar (`#KidsActionBar`). FreeCAD's own chrome and the app stylesheet
+are never touched, so there is nothing to restore and a crash cannot leave
+FreeCAD restyled. FreeCAD did not reset the toolbar's icon size across a
+round trip to Part (measured). Theme gotchas, measured with FreeCAD Dark:
+the theme colours through its qss, not the palette, so `palette(button)` is
+light under light text (tile backgrounds are left transparent); the theme's
+rule dims text-under-icon labels, so tiles (property `kidsTile`) take
+`palette(window-text)`, while the picker's buttons must not. The action bar
+carries its own dark-glass colours: under the light theme its white labels
+sat on light buttons (pre-existing). Bug found on the way: on a long-used
+profile `FreeCADGui.activeWorkbench()` raises AssertionError at startup
+instead of returning None, so `modes.start` failed and open-time modes and
+the switch commands never registered; `modes.active_workbench()` catches it.

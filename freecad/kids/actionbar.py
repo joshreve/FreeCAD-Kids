@@ -297,13 +297,8 @@ class ActionBar(QtWidgets.QFrame):
         self.setObjectName("KidsActionBar")
         self.setAutoFillBackground(True)
         self.setFrameShape(QtWidgets.QFrame.StyledPanel)
-        self.setStyleSheet(
-            "#KidsActionBar { background: rgba(40, 44, 52, 230); border-radius: 10px;"
-            " border: 1px solid #888; }"
-            "#KidsActionBar QToolButton { color: white; padding: 4px 10px; }"
-            "#KidsActionBar QLabel { color: white; }"
-            "#KidsActionBar QLineEdit { background: white; color: black;"
-            " border-radius: 4px; padding: 2px 4px; }")
+        from freecad.kids import style
+        self.setStyleSheet(style.ACTION_BAR)
         lay = QtWidgets.QHBoxLayout(self)
         lay.setContentsMargins(6, 6, 6, 6)
         lay.setSpacing(4)

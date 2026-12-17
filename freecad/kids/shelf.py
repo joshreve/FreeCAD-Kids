@@ -105,6 +105,9 @@ class Shelf(QtWidgets.QDockWidget):
         self.setFeatures(QtWidgets.QDockWidget.DockWidgetMovable)
 
         body = QtWidgets.QWidget(self)
+        body.setObjectName("KidsShelfBody")
+        from freecad.kids import style
+        body.setStyleSheet(style.SHELF)
         layout = QtWidgets.QVBoxLayout(body)
         # The level picker: one button a level, up to the ceiling.
         self.picker = QtWidgets.QWidget(body)
@@ -239,6 +242,7 @@ class Shelf(QtWidgets.QDockWidget):
         tile.setMinimumSize(TILE, TILE)
         tile.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
         tile.setCheckable(True)
+        tile.setProperty("kidsTile", True)      # styled by freecad.kids.style.SHELF
         tile.setFocusPolicy(QtCore.Qt.StrongFocus)
         tile.setToolTip(tip)
         font = tile.font()

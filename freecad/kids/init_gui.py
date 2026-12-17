@@ -40,9 +40,10 @@ class KidsWorkbench(FreeCADGui.Workbench):
         leaves the user's FreeCAD looking broken, so the restore path is
         snapshot-based rather than reconstructed.
         """
-        from freecad.kids import actionbar, grid, shelf, shell
+        from freecad.kids import actionbar, grid, shelf, shell, style
         shell.activate()
         shelf.show()  # after the takeover, so it is never recorded as hidden
+        style.apply()
         actionbar.start()
         grid.start()
 
@@ -72,8 +73,8 @@ def _recover_after_exit_in_kids_mode():
         return
 
     def check():
-        workbench = FreeCADGui.activeWorkbench()
-        if workbench is not None and workbench.name() == "KidsWorkbench":
+        from freecad.kids import modes
+        if modes.active_workbench() == modes.KIDS_WORKBENCH:
             return  # still in kids mode; leaving it restores as usual
         if shell.restore_from_disk():
             FreeCAD.Console.PrintMessage(
