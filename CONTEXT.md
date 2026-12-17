@@ -121,7 +121,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **410 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **414 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -537,3 +537,19 @@ sat on light buttons (pre-existing). Bug found on the way: on a long-used
 profile `FreeCADGui.activeWorkbench()` raises AssertionError at startup
 instead of returning None, so `modes.start` failed and open-time modes and
 the switch commands never registered; `modes.active_workbench()` catches it.
+
+**Preference pack (2026-12-16).** `Kids/Kids.cfg` at the repo root, declared
+as a `<preferencepack>` in package.xml (FreeCAD reads
+`<addon>/<name>/<name>.cfg`; measured: listed in Preferences > General >
+Preference packs and applied by its Apply button, no prompt). Sets
+`General/AutoloadModule=KidsWorkbench`, `Units/UserSchema=0` (mm),
+`View/NavigationStyle=Gui::TinkerCADNavigationStyle`, autosave on every 5
+min, and the `OutputWindow/checkShowReportViewOn*` popups off. Nothing is
+applied unless a user chooses it. Blocks verified under TinkerCAD navigation
+(right-click still takes a block away; no menu, no orbit). Two bugs found
+by starting FreeCAD straight into kids mode, both pre-existing: (1) the
+takeover ran before the main window was shown, when `isVisible()` is false
+for everything, so nothing was hidden; `_hide_chrome` uses
+`isVisibleTo(window)`; (2) FreeCAD passes through `NoneWorkbench` (empty, no
+toolbars) before the start workbench, and leaving kids mode went back to
+it; `modes` never remembers it.

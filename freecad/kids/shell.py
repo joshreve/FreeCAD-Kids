@@ -133,17 +133,20 @@ def _hide_chrome(window):
     """Hide regular chrome. Returns the names of everything actually hidden."""
     from PySide6 import QtWidgets
 
+    # isVisibleTo, not isVisible: FreeCAD set to start in kids mode activates
+    # it before the main window is shown, when nothing is "visible" yet and a
+    # takeover by isVisible hid nothing at all (measured on 26.3).
     hidden = _empty()
     for bar in window.findChildren(QtWidgets.QToolBar):
         name = bar.objectName()
-        if not name or name in KIDS_TOOLBARS or not bar.isVisible():
+        if not name or name in KIDS_TOOLBARS or not bar.isVisibleTo(window):
             continue
         bar.setVisible(False)
         hidden["toolbars"].append(name)
 
     for dock in window.findChildren(QtWidgets.QDockWidget):
         name = dock.objectName()
-        if not name or name in KEEP_DOCKS or not dock.isVisible():
+        if not name or name in KEEP_DOCKS or not dock.isVisibleTo(window):
             continue
         dock.setVisible(False)
         hidden["docks"].append(name)

@@ -92,9 +92,15 @@ def in_kids():
 # -- remembering the workbench kids mode was entered from ---------------------------------
 
 
+#: FreeCAD's empty placeholder, active before the start workbench loads: no
+#: toolbars, no tree. Never a place to leave kids mode for (measured: FreeCAD
+#: set to start in kids mode passes through it first).
+NONE_WORKBENCH = "NoneWorkbench"
+
+
 def _workbench_changed(name):
     global _last_regular
-    if name and name != KIDS_WORKBENCH:
+    if name and name not in (KIDS_WORKBENCH, NONE_WORKBENCH):
         _last_regular = name
 
 
@@ -104,7 +110,8 @@ def regular_workbench():
         return _last_regular
     start = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/General").GetString(
         "AutoloadModule", "")
-    if start and start != KIDS_WORKBENCH and start in FreeCADGui.listWorkbenches():
+    if start not in ("", KIDS_WORKBENCH, NONE_WORKBENCH) \
+            and start in FreeCADGui.listWorkbenches():
         return start
     return FALLBACK_WORKBENCH
 

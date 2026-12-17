@@ -26,5 +26,13 @@
       <icon>freecad/kids/resources/icons/kids.svg</icon>
       <freecadmin>1.1.0</freecadmin>
     </workbench>
+    <preferencepack>
+      <name>Kids</name>
+      <type>Behavior</type>
+      <description>Set FreeCAD up for a child: start in kids mode, millimetres, TinkerCAD-style mouse navigation, autosave every 5 minutes, and no log window popping up on warnings or errors.</description>
+      <version>0.1.0</version>
+      <tag>kids</tag>
+      <tag>education</tag>
+    </preferencepack>
   </content>
 </package>

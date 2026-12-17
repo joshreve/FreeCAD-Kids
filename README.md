@@ -31,7 +31,7 @@ than a dead end — you open *the same file* in the grown-up tool.
 | 3 | Draw & Lift | `Sketcher::SketchObject` + extrusion | Sketcher |
 | 4 | Build | `App::Part` + Assembly joints | Assembly |
 
-Level 2 ships first. Level is stored per document and capped per user by a
+Levels 1–3 ship; level 4 is a candidate. Level is stored per document and capped per user by a
 ceiling, so a teacher can pin a class to one level without touching files.
 
 ## What a child sees in someone else's file
@@ -42,10 +42,24 @@ ceiling, so a teacher can pin a class to one level without touching files.
 | Foreign solid | PartDesign body, imported STEP | Move, group, boolean — not reshape |
 | Scaffolding | origins, datum planes, body sketches | Nothing; hidden |
 
+## Setting a computer up for a child
+
+- **Edit > Preferences > General > Preference packs > Kids > Apply** starts
+  FreeCAD in kids mode, in millimetres, with TinkerCAD-style mouse navigation,
+  autosave every 5 minutes, and no log window popping up. FreeCAD backs up
+  the settings it replaces first.
+- **Edit > Preferences > Kids** sets the highest level a child can use and
+  whether kids files switch FreeCAD into kids mode when opened. It is a
+  default, not a lock: the menus stay reachable in kids mode.
+- **Kids mode** (beside the workbench selector) and **FreeCAD mode** (end of
+  the Kids toolbar) switch over the same open files.
+
 ## Status
 
-Early. Level 2 (Shapes) works end to end: a shelf of eight shapes, click to place
-on the ground, solid or hole, group into real booleans, and move. The
+Levels 1–3 work end to end: Blocks; a shelf of primitives, ready-made
+outlines and letters; Draw & Lift with curves and spinning. Every shape can
+be moved, resized, coloured, made a hole, grouped, duplicated, aligned,
+mirrored and dropped to the floor. Files open in the right mode, and the
 interchangeability contract is implemented and under test.
 
 ## Development

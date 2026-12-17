@@ -234,3 +234,20 @@ def test_freecad_reapplying_preferences_does_not_undo_the_takeover(fc):
     assert fc.visible_bars() == sorted(KIDS)
     leave_kids_for(fc, PD)
     assert fc.visible_bars() == sorted(GLOBAL + PD)
+
+
+def test_starting_freecad_in_kids_mode_hides_the_regular_toolbars(fc):
+    # FreeCAD set to start in kids mode activates it before the main window is
+    # shown, when no toolbar is "visible" yet (measured on 26.3).
+    fc.window.hide()
+    for name in PD + KIDS:       # the first workbench is set up: nothing saved yet
+        owned = name in KIDS
+        fc.bars[name].toggleViewAction().setVisible(owned)
+        fc.bars[name].setVisible(owned)
+    shell.activate()
+    fc.window.show()
+    fc.reapply_params()
+    assert fc.visible_bars() == sorted(KIDS)
+    assert fc.visible_docks() == sorted(shell.KEEP_DOCKS & set(DOCKS))
+    leave_kids_for(fc, PD)
+    assert "File" in fc.visible_bars() and "Tree view" in fc.visible_docks()
