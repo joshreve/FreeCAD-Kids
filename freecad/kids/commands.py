@@ -13,18 +13,23 @@ BUILD_COMMANDS = ["Kids_Move", "Kids_Resize", "Kids_ToggleHole", "Kids_Duplicate
                   "Kids_Ungroup", "Kids_Align", "Kids_Mirror", "Kids_Drop", "Kids_Grid"]
 
 
-def add_shape(shape, at=None):
+def add_shape(shape, at=None, level=None):
     """Put a shelf shape into the active document, making one if needed.
 
     ``at`` is the (x, y) on the ground the child clicked; None places it in the
-    next free spot. One undo step. The new shape is left selected.
+    next free spot. One undo step. The new shape is left selected. A document
+    not yet stamped is stamped with ``level``, by default the shelf's.
     """
+    if level is None:
+        from freecad.kids import shelf
+        level = shelf.current_level()
     document = FreeCAD.ActiveDocument or FreeCAD.newDocument()
     from freecad.kids import resize
     document.openTransaction("Add %s" % shape.label)
     try:
         # A clicked spot snaps to the same step as the floor grid's fine lines.
-        obj = placement.create(document, shape, at=at, grid=resize.snap_step())
+        obj = placement.create(document, shape, at=at, grid=resize.snap_step(),
+                               level=level)
         from freecad.kids import outline
         sketch = outline.sketch_of(obj)            # a ready-made outline's sketch
         if sketch is not None and getattr(sketch, "ViewObject", None) is not None:

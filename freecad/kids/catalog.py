@@ -26,7 +26,9 @@ class Shape:
     #: (axis, degrees) applied before resting on the ground. Part::Wedge builds
     #: along +Y; this stands it up so its apex points at the sky.
     rotation: tuple = None
-    levels: frozenset = frozenset({2})
+    #: The first level whose shelf shows it. Shelves are cumulative: every
+    #: higher level keeps it.
+    level: int = 2
     tip: str = ""
     #: A ready-made outline instead of params: corners (anticlockwise), and
     #: optionally "bulges", "rounds", "height" (lifted) or "gap" (spun), and
@@ -122,5 +124,15 @@ TYPE_IDS = tuple(sorted({s.type_id for s in SHAPES}))
 
 
 def shapes_for_level(level):
-    """The shelf contents for a level, in display order."""
-    return [s for s in SHAPES if level in s.levels]
+    """The shapes on a level's shelf, in display order."""
+    return [s for s in SHAPES if s.level <= level]
+
+
+#: The shelf's tools (not shapes), with the first level that shows each:
+#: Blocks is level 1 on its own, Draw is what makes level 3 Draw & Lift.
+TOOL_LEVELS = {"Draw": 3, "Blocks": 1}
+
+
+def tools_for_level(level):
+    """The tool tiles on a level's shelf, in display order."""
+    return [name for name, first in TOOL_LEVELS.items() if first <= level]

@@ -1,0 +1,59 @@
+"""Level-specific shelves: what each level offers, and how documents get stamped."""
+from freecad.kids import blocks, catalog, placement
+from freecad.kids import doc as kdoc
+
+
+def test_level_1_is_blocks_alone():
+    assert catalog.shapes_for_level(1) == []
+    assert catalog.tools_for_level(1) == ["Blocks"]
+
+
+def test_level_2_adds_the_shapes_and_keeps_blocks():
+    assert len(catalog.shapes_for_level(2)) == len(catalog.SHAPES)
+    assert catalog.tools_for_level(2) == ["Blocks"]
+
+
+def test_level_3_adds_draw_and_keeps_everything_below():
+    assert catalog.shapes_for_level(3) == catalog.shapes_for_level(2)
+    assert catalog.tools_for_level(3) == ["Draw", "Blocks"]
+
+
+def test_every_shelf_tool_and_shape_belongs_to_a_level_that_ships():
+    assert all(s.level in kdoc.LEVEL_NAMES for s in catalog.SHAPES)
+    assert all(level in kdoc.LEVEL_NAMES for level in catalog.TOOL_LEVELS.values())
+
+
+def test_the_picker_offers_levels_up_to_the_ceiling():
+    assert kdoc.picker_levels() == [1, 2, 3]
+    assert kdoc.picker_levels(2) == [1, 2]
+    assert kdoc.picker_levels(1) == [1]
+    assert kdoc.picker_levels(4) == [1, 2, 3]
+
+
+def test_a_document_not_yet_stamped_shows_the_level_last_picked(doc):
+    assert kdoc.shown_level(doc, default=3) == 3
+    assert kdoc.shown_level(doc, ceiling=2, default=3) == 2
+    kdoc.set_level(doc, 1)
+    assert kdoc.shown_level(doc, default=3) == 1
+
+
+def test_the_first_thing_made_decides_the_level(doc):
+    assert kdoc.stamp(doc, 3) == 3
+    assert kdoc.stamp(doc, 1) == 3          # already stamped: unchanged
+    assert kdoc.level_of(doc) == 3
+
+
+def test_a_shape_stamps_a_new_document_with_the_shelf_level(doc):
+    placement.create(doc, catalog.BY_KEY["Box"], level=3)
+    assert kdoc.level_of(doc) == 3
+
+
+def test_a_block_stamps_a_new_document_with_the_shelf_level(doc):
+    blocks.start(doc, (0, 0, 0), level=1)
+    assert kdoc.level_of(doc) == 1
+
+
+def test_making_things_never_changes_a_kids_file_level(doc):
+    kdoc.set_level(doc, 1)
+    placement.create(doc, catalog.BY_KEY["Box"], level=3)
+    assert kdoc.level_of(doc) == 1

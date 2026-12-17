@@ -22,6 +22,7 @@ from pivy import coin
 from PySide6 import QtCore
 
 import FreeCAD
+from freecad.kids import doc as kdoc
 from freecad.kids import outline, placement, resize
 
 CLOSE_PX = 14            # this close to the first corner closes the outline
@@ -47,8 +48,9 @@ def _snapped(x, y):
 class DrawTool(QtCore.QObject):
     """One outline being drawn in the active 3D view. Ends by itself."""
 
-    def __init__(self, on_hint=None, on_end=None):
+    def __init__(self, on_hint=None, on_end=None, level=None):
         super().__init__()
+        self.level = level        # a new document is stamped with this one
         self.on_hint = on_hint or (lambda text: None)
         self.on_end = on_end or (lambda lifted: None)
         if FreeCAD.ActiveDocument is None:
@@ -269,6 +271,7 @@ class DrawTool(QtCore.QObject):
         doc.openTransaction("Draw shape")
         try:
             lifted = outline.make(doc, self.points)
+            kdoc.stamp(doc, self.level or kdoc.DRAW_LEVEL)
             vo = getattr(lifted.Base, "ViewObject", None)
             if vo is not None:
                 vo.Visibility = False

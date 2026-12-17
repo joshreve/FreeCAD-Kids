@@ -121,13 +121,12 @@ def _new_cube(doc, cell):
     return box
 
 
-def start(doc, cell):
+def start(doc, cell, level=None):
     """A new build: one block in this world cell, standing on the floor or above it."""
     if under_floor(FreeCAD.Placement(), cell):
         raise ValueError(UNDER)
     box = _new_cube(doc, cell)
-    if kdoc.level_of(doc) is None:
-        kdoc.set_level(doc, kdoc.DEFAULT_LEVEL)
+    kdoc.stamp(doc, level or kdoc.DEFAULT_LEVEL)
     doc.recompute()
     return box
 

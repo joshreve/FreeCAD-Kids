@@ -23,6 +23,8 @@ LEVELS = {
 }
 
 DEFAULT_LEVEL = 2
+#: The level drawing belongs to (Draw & Lift).
+DRAW_LEVEL = 3
 
 #: The levels that ship, with the names a parent or teacher sees.
 LEVEL_NAMES = {
@@ -135,7 +137,22 @@ def open_action(doc, in_kids, ceiling=None, prefer_kids=True, override=None):
     return STAY, (shown_level(doc, ceiling) if in_kids else None)
 
 
-def shown_level(doc, ceiling=None):
-    """The level kids mode shows for a document (a regular one: the default)."""
-    level = (level_of(doc) if doc is not None else None) or DEFAULT_LEVEL
+def shown_level(doc, ceiling=None, default=DEFAULT_LEVEL):
+    """The level kids mode shows for a document. One not yet stamped (a new
+    one, or a regular file) shows ``default``: the level last picked."""
+    level = (level_of(doc) if doc is not None else None) or default
     return min(level, ceiling) if ceiling is not None else level
+
+
+def stamp(doc, level=DEFAULT_LEVEL):
+    """Stamp a document with the level it is being made at, unless it already
+    has one: the first thing made in it decides. Returns its level."""
+    if level_of(doc) is None:
+        set_level(doc, level or DEFAULT_LEVEL)
+    return level_of(doc)
+
+
+def picker_levels(ceiling=None):
+    """The levels a child can pick on the shelf: those that ship, up to the
+    ceiling."""
+    return [level for level in sorted(LEVEL_NAMES) if ceiling is None or level <= ceiling]

@@ -66,7 +66,7 @@ def rest_on_ground(obj, at, grid=GRID):
     obj.Placement = placement
 
 
-def create(doc, shape, at=None, grid=GRID):
+def create(doc, shape, at=None, grid=GRID, level=None):
     """Add a shelf shape to doc as a native primitive. Returns the new object.
 
     ``at`` is the (x, y) the child clicked; None means the next free spot.
@@ -91,8 +91,7 @@ def create(doc, shape, at=None, grid=GRID):
             FreeCAD.Vector(), FreeCAD.Rotation(FreeCAD.Vector(*axis), degrees)
         )
     roles.ensure_role(obj, roles.SOLID)
-    if kdoc.level_of(doc) is None:
-        kdoc.set_level(doc, kdoc.DEFAULT_LEVEL)
+    kdoc.stamp(doc, level or kdoc.DEFAULT_LEVEL)
     doc.recompute()
 
     if at is None:

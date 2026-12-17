@@ -120,7 +120,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **397 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **407 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -494,11 +494,28 @@ looks up `preferences-<group lowercased>`). Fields: **Highest level**
 level 4 does not ship, so is not offered) and **Open kids files in kids
 mode**. `modes.set_ceiling` refreshes the shelf at once in kids mode. Not a
 lock: kids mode keeps the menu bar, so anyone can reach the page. The
-ceiling caps the shelf's level, but every shelf is the level-2 one until
-level-specific shelves land, so today it shows only in the stored level.
+ceiling caps the shelf's level (see level-specific shelves below).
 Measured: FreeCAD's Reset Page / Reset Group do nothing to a Python page
 (it only resets pref widgets bound to a parameter), so they cannot wipe the
 shell's `ShellRecord` in the same group. Probe (fresh profile): page and
 icon listed, choices, save, cancel leaves values, a level-3 file opened
 from Part with the setting off stays in Part, ceiling 1 caps the shelf in
 kids mode and lifting it shows level 3 at once.
+
+**Level-specific shelves (2026-12-16).** Cumulative: level 1 Blocks is the
+Blocks tile alone; level 2 Shapes adds every catalog shape (Shape.level, the
+first level showing it; `catalog.shapes_for_level` is `s.level <= level`);
+level 3 Draw & Lift adds Draw (`catalog.TOOL_LEVELS`, `tools_for_level`).
+The dock title is the level's name. A picker at the top of the shelf (one
+button a level, `doc.picker_levels(ceiling)`; hidden when only one level is
+allowed) picks the level: a kids document is re-stamped; a document not yet
+stamped (new, or a regular file) shows the shelf's last pick (`shelf._picked`,
+passed to `shown_level(..., default=)`), and the first thing made in it
+stamps it with that level (`doc.stamp`, only if unstamped), via `level=`
+on `placement.create`, `blocks.start`, `commands.add_shape`, `BlockTool`
+and `DrawTool`. Draw now stamps too (it did not before: a drawing-only file
+was saved as a regular file). Gotchas: `deleteLater` tiles are still painted
+until the event loop deletes them, so set_level removes and hides them first;
+"&" in button text and dock titles is a mnemonic, so it is doubled; the scroll
+area does not pass its contents' width to the dock, so it has a minimum
+width of two tiles (a narrow dock clipped the second column).

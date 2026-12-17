@@ -70,8 +70,9 @@ def show_build(obj, looks=None):
 class BlockTool(QtCore.QObject):
     """Building with blocks in the active 3D view. Ends by itself."""
 
-    def __init__(self, build=None, on_hint=None, on_end=None):
+    def __init__(self, build=None, on_hint=None, on_end=None, level=None):
         super().__init__()
+        self.level = level        # a new document is stamped with this one
         self.on_hint = on_hint or (lambda text: None)
         self.on_end = on_end or (lambda build: None)
         if FreeCAD.ActiveDocument is None:
@@ -211,7 +212,8 @@ class BlockTool(QtCore.QObject):
         doc = self.doc
         doc.openTransaction("Add block")
         try:
-            build = blocks.start(doc, target.add) if old is None else blocks.add(old, target.add)
+            build = (blocks.start(doc, target.add, self.level) if old is None
+                     else blocks.add(old, target.add))
             show_build(build, looks)
         except Exception:
             doc.abortTransaction()

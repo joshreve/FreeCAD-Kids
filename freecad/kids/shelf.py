@@ -15,6 +15,13 @@ Pressed while drawing; click it again (or Esc) to stop. Beside it, the
 **Blocks** tile builds out of 10 mm cubes (freecad.kids.blocktool); with a
 block build selected it goes on with that one.
 
+Shelves are per level, and cumulative: level 1 (Blocks) has only the Blocks
+tile; level 2 (Shapes) adds the shapes; level 3 (Draw & Lift) adds Draw. The
+picker at the top changes level, offering only levels up to the ceiling (none
+at all when the ceiling is level 1). Picking re-stamps a kids document; a
+document not yet stamped (new, or a regular file) takes the level when the
+first thing is made in it, and the pick carries on to new documents.
+
 Armed state is shown three ways, never by colour alone: the tile stays pressed,
 its label gains an arrow, and the hint above the tiles says what happens next.
 
@@ -36,6 +43,7 @@ ICON = 56
 COLUMNS = 2
 
 HINT_IDLE = "Pick a shape."
+HINT_IDLE_BLOCKS = "Click Blocks, then click the floor to put a block down."
 HINT_ARMED = (
     "Click on the ground to put your {label} down.\n"
     "Click the {label} again to put it next to the others. Esc to cancel."
@@ -98,6 +106,26 @@ class Shelf(QtWidgets.QDockWidget):
 
         body = QtWidgets.QWidget(self)
         layout = QtWidgets.QVBoxLayout(body)
+        # The level picker: one button a level, up to the ceiling.
+        self.picker = QtWidgets.QWidget(body)
+        row = QtWidgets.QHBoxLayout(self.picker)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(2)
+        self.levels = QtWidgets.QButtonGroup(self.picker)
+        self.levels.setExclusive(True)
+        for level, name in sorted(kdoc.LEVEL_NAMES.items()):
+            button = QtWidgets.QToolButton(self.picker)
+            button.setText(name.replace("&", "&&"))
+            button.setCheckable(True)
+            button.setObjectName("KidsLevel_%d" % level)
+            button.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+            button.setMinimumHeight(36)
+            button.setToolTip("Level %d: %s" % (level, name))
+            button.setAccessibleName("Level %d: %s" % (level, name))
+            self.levels.addButton(button, level)
+            row.addWidget(button)
+        self.levels.idClicked.connect(self.on_pick)
+        layout.addWidget(self.picker)
         self.hint = QtWidgets.QLabel(HINT_IDLE, body)
         self.hint.setWordWrap(True)
         font = self.hint.font()
@@ -112,6 +140,11 @@ class Shelf(QtWidgets.QDockWidget):
         self.scroll = QtWidgets.QScrollArea(body)
         self.scroll.setWidget(tiles)
         self.scroll.setWidgetResizable(True)
+        # Never narrower than two whole tiles: the scroll area does not pass
+        # its contents' width on to the dock.
+        bar = self.scroll.style().pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent)
+        self.scroll.setMinimumWidth(
+            COLUMNS * TILE + (COLUMNS - 1) * max(self.grid.spacing(), 6) + bar + 4)
         self.scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
         self.scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         layout.addWidget(self.scroll, 1)
@@ -129,12 +162,18 @@ class Shelf(QtWidgets.QDockWidget):
 
     # -- contents -------------------------------------------------------------
 
-    def set_level(self, level):
-        shapes = catalog.shapes_for_level(level) or catalog.shapes_for_level(kdoc.DEFAULT_LEVEL)
-        if level == self.level and self.tiles:
+    def set_level(self, level, ceiling=None):
+        self._show_picker(level, ceiling)
+        if level == self.level:
             return
+        shapes = catalog.shapes_for_level(level)
+        self.level = level   # before disarm, so its hint is this level's
         self.disarm()
         for tile in self.tiles.values():
+            # Gone now, not when the event loop next deletes: the tools move in
+            # to these cells straight away.
+            self.grid.removeWidget(tile)
+            tile.hide()
             tile.deleteLater()
         self.tiles = {}
         for index, shape in enumerate(shapes):
@@ -151,10 +190,39 @@ class Shelf(QtWidgets.QDockWidget):
                 "Blocks", "blocks.svg", "Build out of blocks: click to put them down, stack them")
             self.blocks_tile.setObjectName("KidsTile_Blocks")
             self.blocks_tile.clicked.connect(self.on_blocks)
-        rows = (len(shapes) + COLUMNS - 1) // COLUMNS
-        self.grid.addWidget(self.draw_tile, rows, 0)
-        self.grid.addWidget(self.blocks_tile, rows, 1)
-        self.level = level
+        tools = {"Draw": self.draw_tile, "Blocks": self.blocks_tile}
+        shown = catalog.tools_for_level(level)
+        for name, tile in tools.items():
+            self.grid.removeWidget(tile)
+            tile.setVisible(name in shown)
+        # The tools start a new row under the shapes.
+        first = (len(shapes) + COLUMNS - 1) // COLUMNS * COLUMNS
+        for index, name in enumerate(shown, start=first):
+            self.grid.addWidget(tools[name], index // COLUMNS, index % COLUMNS)
+        self.setWindowTitle(kdoc.LEVEL_NAMES.get(level, "Shapes").replace("&", "&&"))
+
+    def _show_picker(self, level, ceiling):
+        offered = kdoc.picker_levels(ceiling)
+        for button in self.levels.buttons():
+            button.setVisible(self.levels.id(button) in offered)
+        self.picker.setVisible(len(offered) > 1)
+        button = self.levels.button(level)
+        if button is not None:
+            button.setChecked(True)
+
+    def on_pick(self, level):
+        """A level picked on the shelf: this document's level from now on."""
+        global _picked
+        _picked = level
+        document = FreeCAD.ActiveDocument
+        if document is not None and kdoc.level_of(document) is not None \
+                and level != self.level:
+            kdoc.set_level(document, level)
+        show()
+
+    def idle_hint(self):
+        return HINT_IDLE if catalog.shapes_for_level(self.level or kdoc.DEFAULT_LEVEL) \
+            else HINT_IDLE_BLOCKS
 
     def _make_tile(self, shape):
         tile = self._tile(shape.label, shape.icon, shape.tip)
@@ -198,7 +266,8 @@ class Shelf(QtWidgets.QDockWidget):
         if _active_3d_view() is None and FreeCAD.ActiveDocument is None:
             FreeCAD.newDocument()
         try:
-            self.drawing = draw.DrawTool(on_hint=self.hint.setText, on_end=self._drawn)
+            self.drawing = draw.DrawTool(on_hint=self.hint.setText, on_end=self._drawn,
+                                         level=self.level)
         except Exception as exc:
             FreeCAD.Console.PrintError("Kids draw: %r\n" % (exc,))
             self.drawing = None
@@ -210,7 +279,7 @@ class Shelf(QtWidgets.QDockWidget):
         if self.draw_tile is not None:
             self.draw_tile.setChecked(False)
             self.draw_tile.setText("Draw")
-        self.hint.setText(HINT_IDLE)
+        self.hint.setText(self.idle_hint())
 
     def on_blocks(self):
         """The Blocks tile: start building (on the selected build, if one is), or stop."""
@@ -225,7 +294,7 @@ class Shelf(QtWidgets.QDockWidget):
         build = chosen[0] if len(chosen) == 1 and blocks.is_blocks(chosen[0]) else None
         try:
             self.building = blocktool.BlockTool(build, on_hint=self.hint.setText,
-                                                on_end=self._built)
+                                                on_end=self._built, level=self.level)
         except Exception as exc:
             FreeCAD.Console.PrintError("Kids blocks: %r\n" % (exc,))
             self.building = None
@@ -237,7 +306,7 @@ class Shelf(QtWidgets.QDockWidget):
         if self.blocks_tile is not None:
             self.blocks_tile.setChecked(False)
             self.blocks_tile.setText("Blocks")
-        self.hint.setText(HINT_IDLE)
+        self.hint.setText(self.idle_hint())
 
     def arm(self, shape):
         self.disarm()
@@ -263,14 +332,14 @@ class Shelf(QtWidgets.QDockWidget):
         for key, tile in self.tiles.items():
             tile.setChecked(False)
             tile.setText(catalog.BY_KEY[key].label)
-        self.hint.setText(HINT_IDLE)
+        self.hint.setText(self.idle_hint())
 
     def place(self, shape, at):
         """Put the shape down at (x, y), or in the next free spot when at is None."""
         from freecad.kids import commands
 
         self.disarm()
-        return commands.add_shape(shape, at=at)
+        return commands.add_shape(shape, at=at, level=self.level)
 
     def _show_armed(self, shape):
         for key, tile in self.tiles.items():
@@ -288,6 +357,7 @@ def _active_3d_view():
 
 
 _shelf = None
+_picked = kdoc.DEFAULT_LEVEL   # the level a document not yet stamped shows
 
 
 def show():
@@ -298,7 +368,8 @@ def show():
         _shelf = Shelf(window)
         window.addDockWidget(QtCore.Qt.RightDockWidgetArea, _shelf)
     from freecad.kids import modes
-    _shelf.set_level(kdoc.shown_level(FreeCAD.ActiveDocument, modes.ceiling()))
+    ceiling = modes.ceiling()
+    _shelf.set_level(kdoc.shown_level(FreeCAD.ActiveDocument, ceiling, _picked), ceiling)
     _shelf.show()
     return _shelf
 
@@ -307,3 +378,11 @@ def hide():
     if _shelf is not None:
         _shelf.disarm()
         _shelf.hide()
+
+
+def current_level():
+    """The level things are being made at: what the shelf shows."""
+    if _shelf is not None and _shelf.level is not None:
+        return _shelf.level
+    from freecad.kids import modes
+    return kdoc.shown_level(FreeCAD.ActiveDocument, modes.ceiling(), _picked)
