@@ -47,6 +47,8 @@ freecad/kids/
   modes.py      Open-time mode: kids files open in kids mode; File > Open in
                 kids / FreeCAD mode; live Kids mode / FreeCAD mode switch.
                 (Decision: doc.open_action, GUI-free.)
+  printing.py   Export for printing: 3MF a part per colour, or STL (GUI-free).
+                printui.py: the Print button, bed check, save dialog.
   walkthrough.py First-run look round kids mode (Kids > Show me around).
   style.py      The big-icon look: Kids toolbar, shelf, action bar only.
   settings.py   The Kids page in Edit > Preferences (level ceiling, open
@@ -122,7 +124,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **418 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **428 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -571,3 +573,24 @@ label's height was undercounted by adjustSize and the layout, cutting the
 third line, so the text is measured with QFontMetrics at the label's real
 width (card width less margins, the 2 px border, and slack). Shown on a
 fresh profile and on FreeCAD starting straight into kids mode.
+
+
+## A5 — making things real
+
+**Export for printing (2026-12-16).** `printing.py` (GUI-free; colours are
+passed in as a function, since they live in the view): prints the visible
+top-level solids (`tiers.visible`), never a loose hole. Centred on the bed,
+standing on it; `fit_scale` gives the shrink for a print bigger than the bed
+(the document never changes). 3MF: shapes grouped by palette colour name in
+document order, one part per colour, a later colour cut out of earlier ones
+where they overlap; written by hand because FreeCAD 26.3's 3MF export writes
+no colour (measured): `basematerials` with each colour, a mesh object per
+colour (`pid`/`pindex`), and one object of `components` as the single build
+item. STL: one fused solid. `printui.py`: the **Print** button on the Kids
+toolbar; bed size on the Kids preferences page (`BedWidth/Depth/Height`,
+default 220 x 220 x 250). Slicers, measured with the files written here:
+OrcaSlicer `--info` loads one object with a part per colour, in place on the
+bed, manifold; PrusaSlicer loads each component as its own object but keeps
+the positions (its re-saved 3MF records the source offsets); both read the
+parts closed, volumes summing to the fused STL's. Bambu Studio not installed,
+so untested.

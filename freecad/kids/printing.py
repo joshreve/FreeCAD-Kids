@@ -1,0 +1,229 @@
+"""Export for printing: what you see is what prints, sized for the printer.
+
+What prints is every visible, top-level solid: kids shapes and groups, and
+foreign solids too. A hole on its own is a ghost and prints nothing: holes
+cut only when grouped.
+
+The print is centred on the bed and stood on it (its lowest point at z = 0).
+If it is bigger than the bed, ``fit_scale`` says how much smaller it must be
+to fit; the document itself never changes.
+
+Two formats:
+
+- **3MF, one part per colour.** The colour you paint is the colour that
+  prints: shapes are grouped by their palette colour and each colour becomes
+  one named part, coloured in the file, all in place: one object made of
+  the parts, so a slicer loads one model with a part per colour. Where two colours
+  overlap, the shape made later wins (it is cut out of the earlier ones), so
+  no space belongs to two parts. A slicer then needs only a filament picked
+  per part. FreeCAD's own 3MF export writes no colour at all (measured on
+  26.3), so this module writes the 3MF itself.
+- **STL**, one fused solid, for printers and slicers that want it.
+
+GUI-free: colours come in as a function (they live in the view), so this
+runs headless in tests.
+"""
+import contextlib
+import os
+import zipfile
+from dataclasses import dataclass
+from xml.sax.saxutils import quoteattr
+
+import FreeCAD
+from freecad.kids import colours, roles, tiers
+
+#: A common bed (Prusa MK4, Bambu A1/P1, Ender 3 class), in mm: width, depth, height.
+DEFAULT_BED = (220.0, 220.0, 250.0)
+#: Mesh fineness in mm: smooth enough to print, small enough to slice quickly.
+DEFLECTION = 0.05
+ANGLE = 0.3   # radians
+
+NOTHING = "There is nothing to print yet. Put a shape down first."
+
+
+@dataclass
+class PrintPart:
+    name: str        # the colour's name, which a slicer shows
+    rgb: tuple       # 0..1
+    shape: object    # a Part.Shape, already placed on the bed
+
+
+def printable(doc):
+    """The objects that print: visible top-level solids that are not holes."""
+    out = []
+    for obj in tiers.visible(doc):
+        if roles.role_of(obj) == roles.HOLE or not getattr(obj, "Visibility", True):
+            continue
+        shape = getattr(obj, "Shape", None)
+        if shape is None or shape.isNull() or not shape.Solids:
+            continue
+        out.append(obj)
+    return out
+
+
+def _bounds(shapes):
+    import Part
+    return Part.makeCompound(shapes).BoundBox
+
+
+def fit_scale(shapes, bed=DEFAULT_BED):
+    """1.0 if the shapes fit the bed, else the scale (< 1) that makes them fit."""
+    box = _bounds(shapes)
+    size = (box.XLength, box.YLength, box.ZLength)
+    worst = max(s / b for s, b in zip(size, bed, strict=True) if b > 0)
+    return 1.0 if worst <= 1.0 else 1.0 / worst
+
+
+def _on_bed(shapes, bed, scale):
+    """Copies scaled about the print's own corner, centred on the bed, standing on it."""
+    box = _bounds(shapes)
+    corner = FreeCAD.Vector(box.XMin, box.YMin, box.ZMin)
+    out = []
+    for shape in shapes:
+        copy = shape.copy()
+        copy.translate(-corner)
+        if scale != 1.0:
+            copy.scale(scale)
+        out.append(copy)
+    size = FreeCAD.Vector(box.XLength, box.YLength, 0) * scale
+    offset = FreeCAD.Vector(bed[0] / 2, bed[1] / 2, 0) - size * 0.5
+    for copy in out:
+        copy.translate(offset)
+    return out
+
+
+def _fuse(shapes):
+    if len(shapes) == 1:
+        return shapes[0]
+    fused = shapes[0].fuse(shapes[1:])
+    with contextlib.suppress(Exception):     # a tidier solid; the fuse alone is fine
+        fused = fused.removeSplitter()
+    return fused
+
+
+def parts(objects, colour_of, bed=DEFAULT_BED, scale=1.0):
+    """The print as one PrintPart per colour, placed on the bed.
+
+    ``colour_of(obj)`` gives (r, g, b), 0..1. Colours are grouped by palette
+    name, in the order they first appear among ``objects`` (document order);
+    a later colour is cut out of every earlier one where they overlap.
+    """
+    if not objects:
+        raise ValueError(NOTHING)
+    placed = _on_bed([o.Shape for o in objects], bed, scale)
+    groups = {}
+    for obj, shape in zip(objects, placed, strict=True):
+        name = colours.name_of(colour_of(obj))
+        groups.setdefault(name, []).extend(shape.Solids)
+    rgb = dict(colours.PALETTE)
+    names = list(groups)
+    out = []
+    for index, name in enumerate(names):
+        shape = _fuse(groups[name])
+        later = [s for other in names[index + 1:] for s in groups[other]]
+        if later:
+            shape = shape.cut(_fuse(later))
+        if shape.Solids:
+            out.append(PrintPart(name, rgb[name], shape))
+    return out
+
+
+def mesh_of(shape):
+    import MeshPart
+    return MeshPart.meshFromShape(Shape=shape, LinearDeflection=DEFLECTION,
+                                  AngularDeflection=ANGLE, Relative=False)
+
+
+def write_stl(path, objects, bed=DEFAULT_BED, scale=1.0):
+    """One fused solid. Returns the path."""
+    if not objects:
+        raise ValueError(NOTHING)
+    shape = _fuse([s for p in _on_bed([o.Shape for o in objects], bed, scale) for s in p.Solids])
+    mesh_of(shape).write(path)
+    return path
+
+
+def _hex(rgb):
+    return "#%02X%02X%02XFF" % tuple(max(0, min(255, round(c * 255))) for c in rgb)
+
+
+def write_3mf(path, print_parts, title="Kids model"):
+    """A 3MF: one object whose parts are the colours, each named and coloured."""
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>',
+             '<model unit="millimeter" xml:lang="en-US" '
+             'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">',
+             ' <metadata name="Application">FreeCAD Kids</metadata>',
+             ' <metadata name="Title">%s</metadata>' % _text(title),
+             ' <resources>',
+             '  <basematerials id="1">']
+    for part in print_parts:
+        lines.append('   <base name=%s displaycolor="%s" />'
+                     % (quoteattr(part.name), _hex(part.rgb)))
+    lines.append('  </basematerials>')
+    for index, part in enumerate(print_parts):
+        mesh = mesh_of(part.shape)
+        points, facets = mesh.Topology
+        lines.append('  <object id="%d" type="model" name=%s pid="1" pindex="%d">'
+                     % (index + 2, quoteattr(part.name), index))
+        lines.append('   <mesh>')
+        lines.append('    <vertices>')
+        lines.extend('     <vertex x="%.4f" y="%.4f" z="%.4f" />' % (p.x, p.y, p.z) for p in points)
+        lines.append('    </vertices>')
+        lines.append('    <triangles>')
+        lines.extend('     <triangle v1="%d" v2="%d" v3="%d" />' % f for f in facets)
+        lines.append('    </triangles>')
+        lines.append('   </mesh>')
+        lines.append('  </object>')
+    # One object built from the colour parts, so a slicer loads one thing with
+    # a part per colour, in place, rather than separate objects it may move
+    # apart (measured: PrusaSlicer read separate build items as separate
+    # objects, and reads components as parts of one).
+    whole = len(print_parts) + 2
+    lines.append('  <object id="%d" type="model" name=%s>' % (whole, quoteattr(title)))
+    lines.append('   <components>')
+    lines.extend('    <component objectid="%d" />' % (index + 2)
+                 for index in range(len(print_parts)))
+    lines.append('   </components>')
+    lines.append('  </object>')
+    lines.append(' </resources>')
+    lines.append(' <build>')
+    lines.append('  <item objectid="%d" />' % whole)
+    lines.append(' </build>')
+    lines.append('</model>')
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", _CONTENT_TYPES)
+        z.writestr("_rels/.rels", _RELS)
+        z.writestr("3D/3dmodel.model", "\n".join(lines))
+    return path
+
+
+def _text(value):
+    return quoteattr(value)[1:-1]
+
+
+_CONTENT_TYPES = """<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+ <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" />
+ <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml" />
+</Types>"""
+
+_RELS = """<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+ <Relationship Target="/3D/3dmodel.model" Id="rel0"
+  Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel" />
+</Relationships>"""
+
+
+def default_name(doc):
+    """A file name from the document: its label, or "my model"."""
+    label = (doc.Label or "").strip() if doc is not None else ""
+    base = label if label and label != "Unnamed" else "my model"
+    return "".join(c for c in base if c not in '<>:"/\\|?*').strip() or "my model"
+
+
+def default_dir(doc):
+    path = getattr(doc, "FileName", "") if doc is not None else ""
+    if path and os.path.isdir(os.path.dirname(path)):
+        return os.path.dirname(path)
+    documents = os.path.join(os.path.expanduser("~"), "Documents")
+    return documents if os.path.isdir(documents) else os.path.expanduser("~")

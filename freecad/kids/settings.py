@@ -5,6 +5,7 @@
 - **Open kids files in kids mode**: let a kids file switch FreeCAD into kids
   mode when opened. Off, every file opens in the current mode; **Open in kids
   mode…** still works.
+- **Printer**: the bed size Print checks a model against.
 
 The page is not locked: like every FreeCAD preference, anyone at the
 computer can change it. It sets this user's defaults; it is not a
@@ -54,6 +55,24 @@ class KidsPreferences:
             "File > Open in kids mode… still works")
         column.addWidget(self.prefer_kids)
         layout.addWidget(opening)
+
+        printer = QtWidgets.QGroupBox("Printer")
+        rows = QtWidgets.QFormLayout(printer)
+        self.bed = []
+        for name, label in (("Width", "Bed width:"), ("Depth", "Bed depth:"),
+                            ("Height", "Print height:")):
+            box = QtWidgets.QDoubleSpinBox()
+            box.setObjectName("Kids_Bed" + name)
+            box.setRange(20.0, 2000.0)
+            box.setDecimals(0)
+            box.setSuffix(" mm")
+            rows.addRow(label, box)
+            self.bed.append(box)
+        note = QtWidgets.QLabel(
+            "Print checks the model fits, and offers to print it smaller if not.")
+        note.setWordWrap(True)
+        rows.addRow(note)
+        layout.addWidget(printer)
         layout.addStretch(1)
 
     def loadSettings(self):  # noqa: N802 (FreeCAD API)
@@ -62,9 +81,14 @@ class KidsPreferences:
             index = 0      # allows everything that ships
         self.ceiling.setCurrentIndex(index)
         self.prefer_kids.setChecked(modes.prefer_kids())
+        from freecad.kids import printui
+        for box, value in zip(self.bed, printui.bed(), strict=True):
+            box.setValue(value)
 
     def saveSettings(self):  # noqa: N802 (FreeCAD API)
         modes.set_prefer_kids(self.prefer_kids.isChecked())
+        from freecad.kids import printui
+        printui.set_bed([box.value() for box in self.bed])
         chosen = self.ceiling.currentData() or 0
         if chosen != (modes.ceiling() or 0):
             modes.set_ceiling(chosen)      # in kids mode, the shelf follows at once
