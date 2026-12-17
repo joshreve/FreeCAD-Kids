@@ -25,13 +25,14 @@ class KidsWorkbench(FreeCADGui.Workbench):
 
     def Initialize(self):
         """Build toolbars and menus. Called once, on first activation."""
-        from freecad.kids import commands, modes
+        from freecad.kids import commands, modes, walkthrough
         from freecad.kids.shell import KIDS_TOOLBARS
         commands.register()
+        walkthrough.register()
         (build,) = KIDS_TOOLBARS
         self.appendToolbar(build, commands.BUILD_COMMANDS + ["Separator", modes.SWITCH_TO_FREECAD])
         self.appendMenu("Kids", commands.SHAPE_COMMANDS + commands.BUILD_COMMANDS
-                        + ["Separator", modes.SWITCH_TO_FREECAD])
+                        + ["Separator", walkthrough.COMMAND, modes.SWITCH_TO_FREECAD])
 
     def Activated(self):
         """Take over the UI shell.
@@ -40,15 +41,17 @@ class KidsWorkbench(FreeCADGui.Workbench):
         leaves the user's FreeCAD looking broken, so the restore path is
         snapshot-based rather than reconstructed.
         """
-        from freecad.kids import actionbar, grid, shelf, shell, style
+        from freecad.kids import actionbar, grid, shelf, shell, style, walkthrough
         shell.activate()
         shelf.show()  # after the takeover, so it is never recorded as hidden
         style.apply()
         actionbar.start()
         grid.start()
+        walkthrough.show_first_time()
 
     def Deactivated(self):
-        from freecad.kids import actionbar, grid, shelf, shell
+        from freecad.kids import actionbar, grid, shelf, shell, walkthrough
+        walkthrough.close()
         grid.stop()
         actionbar.stop()
         shelf.hide()

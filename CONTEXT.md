@@ -47,6 +47,7 @@ freecad/kids/
   modes.py      Open-time mode: kids files open in kids mode; File > Open in
                 kids / FreeCAD mode; live Kids mode / FreeCAD mode switch.
                 (Decision: doc.open_action, GUI-free.)
+  walkthrough.py First-run look round kids mode (Kids > Show me around).
   style.py      The big-icon look: Kids toolbar, shelf, action bar only.
   settings.py   The Kids page in Edit > Preferences (level ceiling, open
                 kids files in kids mode).
@@ -121,7 +122,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **414 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **418 passing on both.** The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -553,3 +554,20 @@ for everything, so nothing was hidden; `_hide_chrome` uses
 `isVisibleTo(window)`; (2) FreeCAD passes through `NoneWorkbench` (empty, no
 toolbars) before the start workbench, and leaving kids mode went back to
 it; `modes` never remembers it.
+
+**First-run walkthrough (2026-12-16; A4 complete).** `walkthrough.py`: the
+first time kids mode starts (`WalkthroughSeen` false in `Mod/Kids`, checked
+600 ms after Activated), a card steps through the screen, outlining each
+part with a ring frame: welcome, shelf, level picker (only if shown), the 3D
+view (action bar), Kids toolbar (group and holes), undo, FreeCAD mode.
+Steps are data (`STEPS`, `steps_for(level, picker_shown)`), with level-1
+words for the shelf. Finishing or Skip marks it seen; leaving kids mode
+closes it without marking. **Show me around** (Kids menu) shows it again.
+The card is a frame over the main window, not a dialog. Gotchas, measured:
+Esc as a QShortcut was ambiguous with the shelf's own Esc shortcut, so
+neither fired: keys go through an application event filter while the card
+is up (ShortcutOverride accepted, the action on KeyPress); a word-wrapped
+label's height was undercounted by adjustSize and the layout, cutting the
+third line, so the text is measured with QFontMetrics at the label's real
+width (card width less margins, the 2 px border, and slack). Shown on a
+fresh profile and on FreeCAD starting straight into kids mode.
