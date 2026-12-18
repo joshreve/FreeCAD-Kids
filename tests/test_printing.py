@@ -68,24 +68,33 @@ def test_one_part_per_colour_and_later_shapes_win_overlaps(doc):
     assert red.shape.common(blue.shape).Volume == pytest.approx(0.0, abs=1e-6)
 
 
-def test_the_3mf_has_one_coloured_named_object_per_part(doc, tmp_path):
+def test_the_3mf_has_one_object_with_a_coloured_named_part_per_colour(doc, tmp_path):
     a, b = _box(doc, 0), _box(doc, 60)
     paint = {a.Name: RED, b.Name: BLUE}
     path = str(tmp_path / "print.3mf")
     printing.write_3mf(path, printing.parts([a, b], lambda o: paint[o.Name]), "My <model>")
     with zipfile.ZipFile(path) as z:
-        assert set(z.namelist()) == {"[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"}
+        assert set(z.namelist()) == {"[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model",
+                                     printing.PRUSA_CONFIG}
         model = z.read("3D/3dmodel.model").decode()
+        config = z.read(printing.PRUSA_CONFIG).decode()
     assert re.findall(r'<base name="(\w+)" displaycolor="(#\w+)"', model) == [
         ("Red", "#DB2626FF"), ("Blue", "#3373E6FF")]
-    assert re.findall(r'<object id="\d+" type="model" name="(\w+)" pid="1" pindex="(\d)"',
-                      model) == [("Red", "0"), ("Blue", "1")]
-    # one printed object, made of the colour parts
-    assert re.findall(r'<component objectid="(\d+)" />', model) == ["2", "3"]
-    assert re.findall(r'<item objectid="(\d+)" />', model) == ["4"]
+    # one printed object: one mesh, each triangle in its part's colour
+    assert re.findall(r'<object id="(\d+)"', model) == ["2"]
+    assert re.findall(r'<item objectid="(\d+)" />', model) == ["2"]
+    colours = re.findall(r'<triangle [^>]* pid="1" p1="(\d)" />', model)
+    assert colours == ["0"] * 12 + ["1"] * 12                     # two boxes, in order
     assert "My &lt;model&gt;" in model
+    # PrusaSlicer's parts: the triangles of each, its name and its own extruder
+    assert re.findall(r'<volume firstid="(\d+)" lastid="(\d+)">', config) == [
+        ("0", "11"), ("12", "23")]
+    assert re.findall(r'key="name" value="([^"]*)"', config) == [
+        "My &lt;model&gt;", "Red", "Blue"]
+    assert re.findall(r'key="extruder" value="(\d)"', config) == ["1", "2"]
     import xml.dom.minidom
     xml.dom.minidom.parseString(model)                           # well-formed
+    xml.dom.minidom.parseString(config)
 
 
 def test_the_3mf_reads_back_as_closed_solids_in_millimetres(doc, tmp_path):

@@ -677,10 +677,16 @@ item. STL: one fused solid. `printui.py`: the **Print** button on the Kids
 toolbar; bed size on the Kids preferences page (`BedWidth/Depth/Height`,
 default 220 x 220 x 250). Slicers, measured with the files written here:
 OrcaSlicer `--info` loads one object with a part per colour, in place on the
-bed, manifold; PrusaSlicer loads each component as its own object but keeps
-the positions (its re-saved 3MF records the source offsets); both read the
-parts closed, volumes summing to the fused STL's. Bambu Studio not installed,
-so untested.
+bed, manifold; PrusaSlicer loaded each component as its own object (kept in
+place). Since 2026-12-17 the 3MF is one object of one mesh, each triangle
+carrying its colour (`pid`/`p1`), plus `Metadata/Slic3r_PE_model.config`
+(PrusaSlicer's own: each part's triangle range `firstid`/`lastid`, name,
+`extruder` 1, 2, ...). Measured: PrusaSlicer `--info` one object, 2 parts,
+and its re-saved 3MF keeps the names and extruders; OrcaSlicer `--info` one
+object, 2 parts (from the config's ranges: the mesh is one). Components plus
+the config (tried) still made separate objects in PrusaSlicer. OrcaSlicer's
+`--export-3mf` crashes from the command line, so what it does with the
+extruders is not measured. Bambu Studio not installed, so untested.
 
 **Start gallery and lessons (2026-12-16).** `lessons.py`: three lessons, one
 per level (tower: four blocks; house: a box with a roof sized through the

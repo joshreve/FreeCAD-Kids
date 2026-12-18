@@ -149,8 +149,21 @@ def _hex(rgb):
     return "#%02X%02X%02XFF" % tuple(max(0, min(255, round(c * 255))) for c in rgb)
 
 
+#: PrusaSlicer's own description of an object's parts: which triangles make
+#: each part, its name, and the extruder (filament) it prints with.
+PRUSA_CONFIG = "Metadata/Slic3r_PE_model.config"
+
+
 def write_3mf(path, print_parts, title="Kids model"):
-    """A 3MF: one object whose parts are the colours, each named and coloured."""
+    """A 3MF: one object whose parts are the colours, each named and coloured.
+
+    The object is one mesh: every part's triangles, each carrying its colour
+    (``pid``/``p1``), and PrusaSlicer's config names the triangles of each part
+    and gives it an extruder of its own. Measured: PrusaSlicer reads that as
+    one object of a part per colour on extruders 1, 2, ... (it read an object
+    made of components as separate objects), and OrcaSlicer reads the same
+    parts from it.
+    """
     lines = ['<?xml version="1.0" encoding="UTF-8"?>',
              '<model unit="millimeter" xml:lang="en-US" '
              'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">',
@@ -162,41 +175,49 @@ def write_3mf(path, print_parts, title="Kids model"):
         lines.append('   <base name=%s displaycolor="%s" />'
                      % (quoteattr(part.name), _hex(part.rgb)))
     lines.append('  </basematerials>')
+    vertices, triangles, ranges = [], [], []
     for index, part in enumerate(print_parts):
-        mesh = mesh_of(part.shape)
-        points, facets = mesh.Topology
-        lines.append('  <object id="%d" type="model" name=%s pid="1" pindex="%d">'
-                     % (index + 2, quoteattr(part.name), index))
-        lines.append('   <mesh>')
-        lines.append('    <vertices>')
-        lines.extend('     <vertex x="%.4f" y="%.4f" z="%.4f" />' % (p.x, p.y, p.z) for p in points)
-        lines.append('    </vertices>')
-        lines.append('    <triangles>')
-        lines.extend('     <triangle v1="%d" v2="%d" v3="%d" />' % f for f in facets)
-        lines.append('    </triangles>')
-        lines.append('   </mesh>')
-        lines.append('  </object>')
-    # One object built from the colour parts, so a slicer loads one thing with
-    # a part per colour, in place, rather than separate objects it may move
-    # apart (measured: PrusaSlicer read separate build items as separate
-    # objects, and reads components as parts of one).
-    whole = len(print_parts) + 2
-    lines.append('  <object id="%d" type="model" name=%s>' % (whole, quoteattr(title)))
-    lines.append('   <components>')
-    lines.extend('    <component objectid="%d" />' % (index + 2)
-                 for index in range(len(print_parts)))
-    lines.append('   </components>')
+        points, facets = mesh_of(part.shape).Topology
+        offset, first = len(vertices), len(triangles)
+        vertices.extend(points)
+        triangles.extend((a + offset, b + offset, c + offset, index) for a, b, c in facets)
+        ranges.append((first, len(triangles) - 1))
+    lines.append('  <object id="2" type="model" name=%s pid="1" pindex="0">' % quoteattr(title))
+    lines.append('   <mesh>')
+    lines.append('    <vertices>')
+    lines.extend('     <vertex x="%.4f" y="%.4f" z="%.4f" />' % (p.x, p.y, p.z) for p in vertices)
+    lines.append('    </vertices>')
+    lines.append('    <triangles>')
+    lines.extend('     <triangle v1="%d" v2="%d" v3="%d" pid="1" p1="%d" />' % t
+                 for t in triangles)
+    lines.append('    </triangles>')
+    lines.append('   </mesh>')
     lines.append('  </object>')
     lines.append(' </resources>')
     lines.append(' <build>')
-    lines.append('  <item objectid="%d" />' % whole)
+    lines.append('  <item objectid="2" />')
     lines.append(' </build>')
     lines.append('</model>')
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", _CONTENT_TYPES)
         z.writestr("_rels/.rels", _RELS)
         z.writestr("3D/3dmodel.model", "\n".join(lines))
+        z.writestr(PRUSA_CONFIG, _prusa_config(print_parts, ranges, title))
     return path
+
+
+def _prusa_config(print_parts, ranges, title):
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<config>',
+             ' <object id="2" instances_count="1">',
+             '  <metadata type="object" key="name" value=%s/>' % quoteattr(title)]
+    for index, (part, (first, last)) in enumerate(zip(print_parts, ranges, strict=True)):
+        lines += ['  <volume firstid="%d" lastid="%d">' % (first, last),
+                  '   <metadata type="volume" key="name" value=%s/>' % quoteattr(part.name),
+                  '   <metadata type="volume" key="volume_type" value="ModelPart"/>',
+                  '   <metadata type="volume" key="extruder" value="%d"/>' % (index + 1),
+                  '  </volume>']
+    lines += [' </object>', '</config>']
+    return "\n".join(lines)
 
 
 def _text(value):
@@ -207,6 +228,7 @@ _CONTENT_TYPES = """<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" />
  <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml" />
+ <Default Extension="config" ContentType="text/xml" />
 </Types>"""
 
 _RELS = """<?xml version="1.0" encoding="UTF-8"?>
