@@ -129,8 +129,8 @@ def shapes_for_level(level):
 
 
 #: The shelf's tools (not shapes), with the first level that shows each:
-#: Blocks is level 1 on its own; Shapes adds Draw.
-TOOL_LEVELS = {"Draw": 2, "Blocks": 1}
+#: Blocks is level 1 with a size reference to build beside; Shapes adds Draw.
+TOOL_LEVELS = {"Draw": 2, "Blocks": 1, "Reference": 1}
 
 
 def tools_for_level(level):

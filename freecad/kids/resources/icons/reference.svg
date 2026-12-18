@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- a banana for scale, see-through, over a ruler -->
+  <path d="M10 18 C 20 40, 44 44, 56 26 C 52 46, 22 50, 10 18 Z" fill="#FFD84A" fill-opacity="0.75"
+        stroke="#C9A227" stroke-width="1.5"/>
+  <rect x="6" y="48" width="52" height="10" rx="2" fill="#4C9AFF"/>
+  <g stroke="#FFFFFF" stroke-width="1.5">
+    <line x1="12" y1="48" x2="12" y2="54"/><line x1="20" y1="48" x2="20" y2="52"/>
+    <line x1="28" y1="48" x2="28" y2="54"/><line x1="36" y1="48" x2="36" y2="52"/>
+    <line x1="44" y1="48" x2="44" y2="54"/><line x1="52" y1="48" x2="52" y2="52"/>
+  </g>
+</svg>

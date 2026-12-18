@@ -5,12 +5,12 @@ from freecad.kids import doc as kdoc
 
 def test_level_1_is_blocks_alone():
     assert catalog.shapes_for_level(1) == []
-    assert catalog.tools_for_level(1) == ["Blocks"]
+    assert catalog.tools_for_level(1) == ["Blocks", "Reference"]
 
 
 def test_level_2_adds_the_shapes_and_draw_and_keeps_blocks():
     assert len(catalog.shapes_for_level(2)) == len(catalog.SHAPES)
-    assert catalog.tools_for_level(2) == ["Draw", "Blocks"]
+    assert catalog.tools_for_level(2) == ["Draw", "Blocks", "Reference"]
 
 
 def test_every_shelf_tool_and_shape_belongs_to_a_level_that_ships():

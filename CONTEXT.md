@@ -561,6 +561,23 @@ Blocks and Shapes, Shapes with Draw and the Outline / Spin / Lift actions.
 lesson is level 2 (file rebuilt). Notes below that say level 3 / Draw &
 Lift are history.
 
+**Size references (2026-12-17, user request).** `reference.py`: a see-through
+(Transparency 50) real-size thing to build beside, from the shelf's **Size
+reference** tile (every level). Kinds: Banana (197 mm along its curve, a
+loft of circles on a 140 mm arc), Apple (80 x 74, a revolved B-spline),
+30 cm ruler (310 x 30 x 2, half-cm marks), Die (16 mm, rounded, pips sum to
+7), Toy brick 2 x 4 (31.8 x 15.8 x 9.6 + 1.7 studs; "toy brick", not the
+trademark). A plain `Part::Feature` with a hidden `KidsReference` string,
+labelled "Size reference: Banana": opens without the addon. Selected alone,
+the bar offers Move, Drop and a "Banana ▾" button whose menu (kinds with
+sizes) switches it (`build.switch_reference`, one undo step, keeps its
+centre and floor; the last kind is remembered as `ReferenceKind`). It is not
+part of the model: `reference.without` drops it from a selection of several
+(the bar's `_selection`, build's hole/group/mirror/align/duplicate,
+`commands.model_selection` for the toolbar) and `printing.printable` skips
+it. GUI probe: tiles, bar, menu, switch + undo name, mixed selection,
+toolbar greyed, print excludes it.
+
 **Action bar per level (2026-12-17).** The action bar and the Build toolbar
 are per level too, cumulative like the shelf (`catalog.ACTION_LEVELS`,
 `actions_for_level`): level 1 Move, Colour, Duplicate, Drop; level 2 adds

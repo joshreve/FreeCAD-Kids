@@ -11,7 +11,7 @@ import contextlib
 import FreeCADGui
 
 import FreeCAD
-from freecad.kids import align, mirror, outline, placement, roles
+from freecad.kids import align, mirror, outline, placement, reference, roles
 
 HOLE_TRANSPARENCY = 70      # percent: a hole is a ghost of a shape, never colour alone
 
@@ -26,9 +26,12 @@ def show_role(obj):
 
 
 def _select(objects):
-    FreeCADGui.Selection.clearSelection()
+    selection = getattr(FreeCADGui, "Selection", None)    # none without a GUI (tests)
+    if selection is None:
+        return
+    selection.clearSelection()
     for obj in objects:
-        FreeCADGui.Selection.addSelection(obj)
+        selection.addSelection(obj)
 
 
 @contextlib.contextmanager
@@ -49,6 +52,7 @@ def is_hole(obj):
 
 def set_hole(objects, hole):
     """Make every object a hole (True) or a solid (False)."""
+    objects = reference.without(objects)
     if not objects:
         return
     doc = objects[0].Document
@@ -66,6 +70,7 @@ def toggle_hole(objects):
 
 def group(objects):
     """Join the shapes, cutting out the holes. Returns the group, or None."""
+    objects = reference.without(objects)
     if len(objects) < 2:
         return None
     doc = objects[0].Document
@@ -141,12 +146,14 @@ _UNDO_FLIP = {"x": "Flip left-right", "y": "Flip front-back", "z": "Flip upside 
 
 
 def can_mirror(objects):
+    objects = reference.without(objects)
     return bool(objects) and all(mirror.can_mirror(o) for o in objects)
 
 
 def flip(objects, axis):
     """Mirror the shapes as one arrangement about their middle. One undo step.
     The shapes keep their place and size; on the floor they stay on it."""
+    objects = reference.without(objects)
     if not can_mirror(objects):
         FreeCAD.Console.PrintWarning("Kids: this shape cannot be flipped.\n")
         return False
@@ -158,6 +165,7 @@ def flip(objects, axis):
 def line_up(objects, axis, where):
     """Line the shapes up (align.align) as one undo step, named for what
     happened ("Align left edges"). Nothing to do: no step."""
+    objects = reference.without(objects)
     if len(objects) < 2 or align.lined_up(objects, axis, where):
         return []
     name = align.NAMES[axis][align.WHERE.index(where)].lower()
@@ -202,6 +210,7 @@ def lift(obj):
 
 def duplicate(objects):
     """Copy each shape (a group with all its parts) beside itself."""
+    objects = reference.without(objects)
     if not objects:
         return []
     doc = objects[0].Document
@@ -219,3 +228,22 @@ def duplicate(objects):
             copies.append(copy)
     _select(copies)
     return copies
+
+
+def add_reference(doc=None, key=None):
+    """Put a size reference beside the model, selected. One undo step."""
+    doc = doc or FreeCAD.ActiveDocument or FreeCAD.newDocument()
+    with _step(doc, "Add size reference"):
+        obj = reference.make(doc, key)
+    _select([obj])
+    return obj
+
+
+def switch_reference(obj, key):
+    """Make a size reference another kind, where it stands. One undo step."""
+    if not reference.is_reference(obj) or reference.kind_of(obj).key == key:
+        return obj
+    with _step(obj.Document, "Size reference: " + reference.BY_KEY[key].label):
+        reference.set_kind(obj, key)
+    _select([obj])
+    return obj

@@ -13,7 +13,9 @@ Below the shapes, the **Draw** tile starts Draw & Lift (freecad.kids.draw):
 click corners on the floor, close the outline, and it lifts into a solid.
 Pressed while drawing; click it again (or Esc) to stop. Beside it, the
 **Blocks** tile builds out of 10 mm cubes (freecad.kids.blocktool); with a
-block build selected it goes on with that one.
+block build selected it goes on with that one. **Size reference** puts a
+see-through banana (or apple, ruler, die, toy brick) beside the model
+(freecad.kids.reference).
 
 Shelves are per level, and cumulative: level 1 (Blocks) has only the Blocks
 tile; level 2 (Shapes) adds the shapes and Draw. The
@@ -199,6 +201,7 @@ class Shelf(QtWidgets.QDockWidget):
         self.draw_tile = None
         self.building = None
         self.blocks_tile = None
+        self.reference_tile = None
         self._escape = QtGui.QShortcut(QtGui.QKeySequence("Esc"), self, self.disarm)
 
     def match_theme(self):
@@ -239,7 +242,15 @@ class Shelf(QtWidgets.QDockWidget):
                 "Blocks", "blocks.svg", "Build out of blocks: click to put them down, stack them")
             self.blocks_tile.setObjectName("KidsTile_Blocks")
             self.blocks_tile.clicked.connect(self.on_blocks)
-        tools = {"Draw": self.draw_tile, "Blocks": self.blocks_tile}
+        if self.reference_tile is None:
+            self.reference_tile = self._tile(
+                "Size reference", "reference.svg",
+                "Put something you know beside your model, to see how big it is: "
+                "a banana, an apple, a ruler, a die or a toy brick")
+            self.reference_tile.setObjectName("KidsTile_Reference")
+            self.reference_tile.clicked.connect(self.on_reference)
+        tools = {"Draw": self.draw_tile, "Blocks": self.blocks_tile,
+                 "Reference": self.reference_tile}
         shown = catalog.tools_for_level(level)
         for name, tile in tools.items():
             self.grid.removeWidget(tile)
@@ -360,6 +371,14 @@ class Shelf(QtWidgets.QDockWidget):
             self.draw_tile.setChecked(False)
             self.draw_tile.setText("Draw")
         self.hint.setText(self.idle_hint())
+
+    def on_reference(self):
+        """The Size reference tile: a reference beside the model, selected."""
+        self.disarm()
+        self.reference_tile.setChecked(False)
+        from freecad.kids import build
+        obj = build.add_reference()
+        kdoc.stamp(obj.Document, self.level)
 
     def on_blocks(self):
         """The Blocks tile: start building (on the selected build, if one is), or stop."""

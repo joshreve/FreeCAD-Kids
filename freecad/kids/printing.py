@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from xml.sax.saxutils import quoteattr
 
 import FreeCAD
-from freecad.kids import colours, roles, tiers
+from freecad.kids import colours, reference, roles, tiers
 
 #: A common bed (Prusa MK4, Bambu A1/P1, Ender 3 class), in mm: width, depth, height.
 DEFAULT_BED = (220.0, 220.0, 250.0)
@@ -49,10 +49,12 @@ class PrintPart:
 
 
 def printable(doc):
-    """The objects that print: visible top-level solids that are not holes."""
+    """The objects that print: visible top-level solids, not holes nor size references."""
     out = []
     for obj in tiers.visible(doc):
         if roles.role_of(obj) == roles.HOLE or not getattr(obj, "Visibility", True):
+            continue
+        if reference.is_reference(obj):           # a banana for scale never prints
             continue
         shape = getattr(obj, "Shape", None)
         if shape is None or shape.isNull() or not shape.Solids:

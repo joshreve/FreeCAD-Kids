@@ -23,6 +23,10 @@ Select one shape and a small bar appears beside it in the 3D view:
   a round shape standing up, or lay it back down.
 - **Mirror**: flip left-right, front-back or upside down (several shapes
   flip together, as one arrangement).
+- **Size reference** (a see-through banana, apple, ruler, die or toy brick
+  beside the model): Move, Drop, and a button naming what it is ("Banana")
+  whose menu switches it to another kind. Nothing else: it is not part of
+  the model, and is left out when several things are selected.
 - **Drop**, only while a selected shape is off the floor (lifted, or sunk
   into it): puts each one straight down onto the floor.
 
@@ -42,7 +46,7 @@ import FreeCADGui
 from PySide6 import QtCore, QtGui, QtWidgets
 
 import FreeCAD
-from freecad.kids import align, build, colours, letters, outline, resize, sizing
+from freecad.kids import align, build, colours, letters, outline, reference, resize, sizing
 
 ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")
 PREFS = resize.PREFS
@@ -291,6 +295,26 @@ def flip_menu(parent, on_pick):
     return menu
 
 
+#: All a size reference offers besides switching what it is.
+REFERENCE_ACTIONS = frozenset({"Move", "Drop"})
+
+
+def reference_menu(parent, current, on_pick):
+    """The kinds of size reference, big enough for a child's click. on_pick(key)."""
+    menu = QtWidgets.QMenu(parent)
+    menu.setAttribute(QtCore.Qt.WA_DeleteOnClose)
+    font = menu.font()
+    font.setPointSizeF(font.pointSizeF() * 1.3)
+    menu.setFont(font)
+    menu.setStyleSheet("QMenu::item { padding: 10px 24px; }")
+    for kind in reference.KINDS:
+        action = menu.addAction("%s  (%s)" % (kind.label, kind.size))
+        action.setCheckable(True)
+        action.setChecked(kind.key == current)
+        action.triggered.connect(lambda _c=False, key=kind.key: on_pick(key))
+    return menu
+
+
 class ActionBar(QtWidgets.QFrame):
     def __init__(self, parent):
         super().__init__(parent)
@@ -326,6 +350,8 @@ class ActionBar(QtWidgets.QFrame):
         self.mirror_btn.setToolTip("Flip the shape the other way round")
         self.drop_btn = _button("Drop", "drop.svg")
         self.drop_btn.setToolTip("Put the shape down on the floor")
+        self.reference_btn = _button("Banana", "reference.svg")
+        self.reference_btn.setToolTip("Change it to something else you know the size of")
         self.numbers_btn = _button("Numbers", checkable=True)
         self.snap_label = QtWidgets.QLabel("Snap")
         self.snap = QtWidgets.QComboBox()
@@ -343,7 +369,7 @@ class ActionBar(QtWidgets.QFrame):
                   self.duplicate_btn, self.group_btn, self.ungroup_btn, self.align_btn,
                   self.outline_btn, self.spin_btn, self.lift_btn, self.tip,
                   self.mirror_btn,
-                  self.drop_btn,
+                  self.drop_btn, self.reference_btn,
                   self.numbers_btn,
                   self.snap_label, self.snap, self.sizes, self.done_btn):
             lay.addWidget(w)
@@ -403,7 +429,10 @@ class Controller(QtCore.QObject):
     # -- state ------------------------------------------------------------------
 
     def _selection(self):
-        return [o for o in FreeCADGui.Selection.getSelection() if hasattr(o, "Shape")]
+        """The shapes selected. A size reference counts only on its own: it is
+        not part of the model, so it never joins what several shapes do."""
+        sel = [o for o in FreeCADGui.Selection.getSelection() if hasattr(o, "Shape")]
+        return reference.without(sel) if len(sel) > 1 else sel
 
     def _targets(self):
         """What the bar acts on: the one shape, or the several selected."""
@@ -446,6 +475,7 @@ class Controller(QtCore.QObject):
             self.bar.ungroup_btn.clicked.connect(lambda: build.ungroup(self._targets()))
             self.bar.drop_btn.clicked.connect(self._drop_clicked)
             self.bar.mirror_btn.clicked.connect(self.pick_flip)
+            self.bar.reference_btn.clicked.connect(self.pick_reference)
             self.bar.align_btn.clicked.connect(self.pick_align)
             self.bar.outline_btn.clicked.connect(self.start_outline)
             self.bar.spin_btn.clicked.connect(lambda: build.spin(self.obj))
@@ -466,6 +496,12 @@ class Controller(QtCore.QObject):
         idle = self.mode == IDLE
         one = idle and self.obj is not None
         offered = level_actions()
+        ref = one and reference.is_reference(self.obj)
+        if ref:
+            offered = REFERENCE_ACTIONS
+        bar.reference_btn.setVisible(ref)
+        if ref:
+            bar.reference_btn.setText(reference.kind_of(self.obj).label + "  \u25be")
         bar.move_btn.setVisible(one and "Move" in offered)
         bar.resize_btn.setVisible(one and "Resize" in offered and sizing.can_resize(self.obj))
         bar.hole_btn.setVisible(idle and "Hole" in offered)
@@ -796,6 +832,16 @@ class Controller(QtCore.QObject):
         if bar.drop_btn.isHidden() == wanted:
             bar.drop_btn.setVisible(wanted)
             bar.adjustSize()
+
+    def pick_reference(self):
+        """What the size reference is: a menu of the kinds, with their sizes."""
+        if self.bar is None or not reference.is_reference(self.obj):
+            return
+        btn = self.bar.reference_btn
+        menu = reference_menu(self.bar, reference.kind_of(self.obj).key,
+                              lambda key: build.switch_reference(self.obj, key))
+        menu.popup(btn.mapToGlobal(QtCore.QPoint(0, btn.height())))
+        self.reference_shown = menu     # for tests and probes
 
     def pick_flip(self):
         if self.bar is None or not self._targets():

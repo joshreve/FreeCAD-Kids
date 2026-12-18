@@ -19,6 +19,12 @@ COMMAND_ACTIONS = {"Kids_Move": "Move", "Kids_Resize": "Resize", "Kids_ToggleHol
                    "Kids_Drop": "Drop"}
 
 
+def model_selection():
+    """The selected things that are part of the model: no size references."""
+    from freecad.kids import reference
+    return reference.without(FreeCADGui.Selection.getSelection())
+
+
 def offered(command, level=None):
     """Whether the shelf's level (or ``level``) offers a build command."""
     action = COMMAND_ACTIONS.get(command)
@@ -156,10 +162,10 @@ class _ToggleHole:
     def IsActive(self):
         if not offered("Kids_ToggleHole"):
             return False
-        return bool(FreeCADGui.Selection.getSelection())
+        return bool(model_selection())
 
     def Activated(self):
-        build.toggle_hole(FreeCADGui.Selection.getSelection())
+        build.toggle_hole(model_selection())
 
 
 class _Duplicate:
@@ -173,10 +179,10 @@ class _Duplicate:
     def IsActive(self):
         if not offered("Kids_Duplicate"):
             return False
-        return bool(FreeCADGui.Selection.getSelection())
+        return bool(model_selection())
 
     def Activated(self):
-        build.duplicate(FreeCADGui.Selection.getSelection())
+        build.duplicate(model_selection())
 
 
 class _Group:
@@ -190,10 +196,10 @@ class _Group:
     def IsActive(self):
         if not offered("Kids_Group"):
             return False
-        return len(FreeCADGui.Selection.getSelection()) > 1
+        return len(model_selection()) > 1
 
     def Activated(self):
-        build.group(FreeCADGui.Selection.getSelection())
+        build.group(model_selection())
 
 
 class _Ungroup:
@@ -207,10 +213,10 @@ class _Ungroup:
     def IsActive(self):
         if not offered("Kids_Ungroup"):
             return False
-        return any(build.can_ungroup(o) for o in FreeCADGui.Selection.getSelection())
+        return any(build.can_ungroup(o) for o in model_selection())
 
     def Activated(self):
-        build.ungroup(FreeCADGui.Selection.getSelection())
+        build.ungroup(model_selection())
 
 
 class _Align:
@@ -226,13 +232,13 @@ class _Align:
     def IsActive(self):
         if not offered("Kids_Align"):
             return False
-        return len(FreeCADGui.Selection.getSelection()) > 1
+        return len(model_selection()) > 1
 
     def Activated(self):
         from PySide6 import QtGui
 
         from freecad.kids import actionbar
-        objects = [o for o in FreeCADGui.Selection.getSelection() if hasattr(o, "Shape")]
+        objects = [o for o in model_selection() if hasattr(o, "Shape")]
         menu = actionbar.AlignMenu(FreeCADGui.getMainWindow())
         menu.picked.connect(lambda axis, where: build.line_up(objects, axis, where))
         menu.popup(QtGui.QCursor.pos())
@@ -251,13 +257,13 @@ class _Mirror:
     def IsActive(self):
         if not offered("Kids_Mirror"):
             return False
-        return bool(FreeCADGui.Selection.getSelection())
+        return bool(model_selection())
 
     def Activated(self):
         from PySide6 import QtGui
 
         from freecad.kids import actionbar
-        objects = [o for o in FreeCADGui.Selection.getSelection() if hasattr(o, "Shape")]
+        objects = [o for o in model_selection() if hasattr(o, "Shape")]
         menu = actionbar.flip_menu(FreeCADGui.getMainWindow(),
                                    lambda axis: build.flip(objects, axis))
         menu.popup(QtGui.QCursor.pos())
