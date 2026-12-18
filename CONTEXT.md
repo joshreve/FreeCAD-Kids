@@ -688,7 +688,7 @@ and its re-saved 3MF keeps the names and extruders; OrcaSlicer `--info` one
 object, 2 parts (from the config's ranges: the mesh is one). Components plus
 the config (tried) still made separate objects in PrusaSlicer. OrcaSlicer's
 `--export-3mf` crashes from the command line, so what it does with the
-extruders is not measured. Bambu Studio not installed, so untested.
+extruders is not measured. Bambu Studio is out of scope (user decision 2026-12-17: open-source slicers are the target).
 
 **Start gallery and lessons (2026-12-16).** `lessons.py`: three lessons, one
 per level (tower: four blocks; house: a box with a roof sized through the
