@@ -23,15 +23,18 @@ LEVELS = {
 }
 
 DEFAULT_LEVEL = 2
-#: The level drawing belongs to (Draw & Lift).
-DRAW_LEVEL = 3
+#: The level drawing belongs to. Draw & Lift was level 3 of its own until
+#: 2026-12-17; it is part of Shapes now (a level that only added one tile
+#: was not worth a choice). Files stamped 3 still open, shown as Shapes.
+DRAW_LEVEL = 2
 
 #: The levels that ship, with the names a parent or teacher sees.
 LEVEL_NAMES = {
     1: "Blocks",
     2: "Shapes",
-    3: "Draw & Lift",
 }
+#: The highest level kids mode shows.
+TOP_LEVEL = max(LEVEL_NAMES)
 
 
 def ceiling_choices():
@@ -102,6 +105,7 @@ def resolve_open_mode(doc, ceiling=None, prefer_kids=True):
     if not prefer_kids:
         return (False, level)
 
+    level = min(level, TOP_LEVEL)
     if ceiling is not None:
         level = min(level, ceiling)
 
@@ -140,7 +144,7 @@ def open_action(doc, in_kids, ceiling=None, prefer_kids=True, override=None):
 def shown_level(doc, ceiling=None, default=DEFAULT_LEVEL):
     """The level kids mode shows for a document. One not yet stamped (a new
     one, or a regular file) shows ``default``: the level last picked."""
-    level = (level_of(doc) if doc is not None else None) or default
+    level = min((level_of(doc) if doc is not None else None) or default, TOP_LEVEL)
     return min(level, ceiling) if ceiling is not None else level
 
 

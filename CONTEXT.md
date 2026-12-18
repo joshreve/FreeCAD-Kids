@@ -552,6 +552,15 @@ changes `Document.Meta` (measured; `test_picking_a_level_is_not_an_undo_step`
 fails if that changes), so the picker is how a pick is taken back. Re-stamping
 does mark the file modified (measured in the GUI), so the level is saved.
 
+**Draw & Lift joins Shapes (2026-12-17, user decision).** A picker choice
+that only added the Draw tile made no sense, so the shelf has two levels:
+Blocks and Shapes, Shapes with Draw and the Outline / Spin / Lift actions.
+`doc.LEVEL_NAMES` is {1, 2}, `DRAW_LEVEL` 2, `TOP_LEVEL` 2. `LEVELS` keeps 3
+(and 4) so files stamped 3 still open, shown as Shapes (`shown_level` and
+`resolve_open_mode` cap at TOP_LEVEL); the file keeps its stamp. The vase
+lesson is level 2 (file rebuilt). Notes below that say level 3 / Draw &
+Lift are history.
+
 **Action bar per level (2026-12-17).** The action bar and the Build toolbar
 are per level too, cumulative like the shelf (`catalog.ACTION_LEVELS`,
 `actions_for_level`): level 1 Move, Colour, Duplicate, Drop; level 2 adds

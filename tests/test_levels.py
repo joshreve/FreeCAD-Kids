@@ -8,14 +8,9 @@ def test_level_1_is_blocks_alone():
     assert catalog.tools_for_level(1) == ["Blocks"]
 
 
-def test_level_2_adds_the_shapes_and_keeps_blocks():
+def test_level_2_adds_the_shapes_and_draw_and_keeps_blocks():
     assert len(catalog.shapes_for_level(2)) == len(catalog.SHAPES)
-    assert catalog.tools_for_level(2) == ["Blocks"]
-
-
-def test_level_3_adds_draw_and_keeps_everything_below():
-    assert catalog.shapes_for_level(3) == catalog.shapes_for_level(2)
-    assert catalog.tools_for_level(3) == ["Draw", "Blocks"]
+    assert catalog.tools_for_level(2) == ["Draw", "Blocks"]
 
 
 def test_every_shelf_tool_and_shape_belongs_to_a_level_that_ships():
@@ -24,17 +19,18 @@ def test_every_shelf_tool_and_shape_belongs_to_a_level_that_ships():
 
 
 def test_the_picker_offers_levels_up_to_the_ceiling():
-    assert kdoc.picker_levels() == [1, 2, 3]
+    assert kdoc.picker_levels() == [1, 2]
     assert kdoc.picker_levels(2) == [1, 2]
     assert kdoc.picker_levels(1) == [1]
-    assert kdoc.picker_levels(4) == [1, 2, 3]
+    assert kdoc.picker_levels(4) == [1, 2]
 
 
 def test_a_document_not_yet_stamped_shows_the_level_last_picked(doc):
-    assert kdoc.shown_level(doc, default=3) == 3
-    assert kdoc.shown_level(doc, ceiling=2, default=3) == 2
+    assert kdoc.shown_level(doc, default=1) == 1
+    assert kdoc.shown_level(doc, default=2) == 2
+    assert kdoc.shown_level(doc, ceiling=1, default=2) == 1
     kdoc.set_level(doc, 1)
-    assert kdoc.shown_level(doc, default=3) == 1
+    assert kdoc.shown_level(doc, default=2) == 1
 
 
 def test_the_first_thing_made_decides_the_level(doc):
@@ -63,9 +59,7 @@ def test_the_action_bar_offers_tools_by_level():
     assert catalog.actions_for_level(1) == {"Move", "Colour", "Duplicate", "Drop"}
     two = catalog.actions_for_level(2)
     assert two > catalog.actions_for_level(1)
-    assert {"Resize", "Hole", "Group", "Ungroup", "Align", "Mirror"} <= two
-    assert not {"Outline", "Spin", "Lift"} & two
-    assert catalog.actions_for_level(3) == set(catalog.ACTION_LEVELS)
+    assert two == set(catalog.ACTION_LEVELS)
     assert all(level in kdoc.LEVEL_NAMES for level in catalog.ACTION_LEVELS.values())
 
 

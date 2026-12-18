@@ -16,7 +16,7 @@ Pressed while drawing; click it again (or Esc) to stop. Beside it, the
 block build selected it goes on with that one.
 
 Shelves are per level, and cumulative: level 1 (Blocks) has only the Blocks
-tile; level 2 (Shapes) adds the shapes; level 3 (Draw & Lift) adds Draw. The
+tile; level 2 (Shapes) adds the shapes and Draw. The
 picker at the top changes level, offering only levels up to the ceiling (none
 at all when the ceiling is level 1). Picking re-stamps a kids document; a
 document not yet stamped (new, or a regular file) takes the level when the

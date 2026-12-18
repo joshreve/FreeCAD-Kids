@@ -43,8 +43,8 @@ STEPS = (
          text_blocks="Click Blocks, then click the floor to put a block down. "
                      "Click the side of a block to stack another one on it."),
     Step("Ways to build",
-         "Blocks, Shapes, or Draw & Lift: pick how you want to build. Draw & Lift "
-         "lets you draw your own outline and lift it up.",
+         "Blocks or Shapes: pick how you want to build. With Shapes you can "
+         "also draw your own outline and lift it up.",
          PICKER, level=2),
     Step("Change a shape",
          "Click a shape to choose it. A bar appears next to it: Move, Resize, "

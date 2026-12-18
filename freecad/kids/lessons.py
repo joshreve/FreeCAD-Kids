@@ -56,7 +56,7 @@ LESSONS = (
         "Hold Ctrl and click the house too, then click Group. The door is cut out!",
         "Paint the roof any colour you like, then press Print.",
     )),
-    Lesson("vase", "Spin a vase", 3, "spin.svg", "Draw a side, spin it round", (
+    Lesson("vase", "Spin a vase", 2, "spin.svg", "Draw a side, spin it round", (
         "Let's draw half a vase and spin it into a whole one.",
         "Click Draw. Click corners on the floor: the shape of one side of a vase.",
         "Click your first corner again to finish. It lifts up.",
