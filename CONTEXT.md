@@ -578,6 +578,18 @@ part of the model: `reference.without` drops it from a selection of several
 it. GUI probe: tiles, bar, menu, switch + undo name, mixed selection,
 toolbar greyed, print excludes it.
 
+**Report view stays down in kids mode (2026-12-17).** FreeCAD shows the
+Report view on a warning or error when OutputWindow's
+`checkShowReportViewOnWarning` / `...OnError` are on (unset = off on 26.3:
+a fresh profile does not pop up; measured with them on). It shows it by
+triggering the dock's toggle action, the same as View > Panels, so an event
+filter cannot tell it from a grown-up's choice (tried, measured). Instead the
+shell records the OutputWindow group with the toolbar/dock preferences
+(`_PARAM_GROUPS["output"]`), turns both off on activate, and restore puts the
+group back exactly (crash record included). Probe: on in Part pops up; in
+kids mode a warning and an error do not; View > Panels still opens it; back
+in Part they are on again.
+
 **Action bar per level (2026-12-17).** The action bar and the Build toolbar
 are per level too, cumulative like the shelf (`catalog.ACTION_LEVELS`,
 `actions_for_level`): level 1 Move, Colour, Duplicate, Drop; level 2 adds

@@ -101,6 +101,7 @@ def fc(tmp_path, monkeypatch):
     monkeypatch.setattr(shell, "_RECORD_GROUP", root)
     monkeypatch.setattr(shell, "_PARAM_GROUPS", {
         "toolbars": root + "/Toolbars", "docks": root + "/DockWindows",
+        "output": root + "/OutputWindow",
     })
     fake = FakeFreeCAD()
     yield fake
@@ -133,6 +134,18 @@ def test_leaving_kids_restores_the_window_exactly(fc):
     assert fc.visible_bars() == before_bars
     assert fc.visible_docks() == before_docks
     assert not shell.has_pending_record()
+
+
+def test_the_report_view_does_not_pop_up_in_kids_mode(fc):
+    """FreeCAD shows it on a warning when these are on; kids mode turns them
+    off and puts back exactly what was there: a value, or no key at all."""
+    output = fc.params("output")
+    output.SetBool("checkShowReportViewOnWarning", True)
+    enter_kids(fc)
+    assert [output.GetBool(n, True) for n in shell.REPORT_POPUPS] == [False, False]
+    leave_kids_for(fc, PD)
+    assert output.GetBool("checkShowReportViewOnWarning") is True
+    assert "checkShowReportViewOnError" not in output.GetBools()
 
 
 def test_leaving_for_another_workbench_does_not_resurrect_old_toolbars(fc):

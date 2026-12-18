@@ -62,7 +62,15 @@ _FORMAT = 2
 _PARAM_GROUPS = {
     "toolbars": "User parameter:BaseApp/MainWindow/Toolbars",
     "docks": "User parameter:BaseApp/MainWindow/DockWindows",
+    "output": "User parameter:BaseApp/Preferences/OutputWindow",
 }
+
+#: FreeCAD's "show the Report view on a warning / an error" preferences. Off
+#: in kids mode (a child sees no red log text), recorded with the rest and put
+#: back on leaving, so they are never lost. FreeCAD shows the view through its
+#: toggle action, as View > Panels does, so it cannot be told apart and
+#: re-hidden afterwards (measured on 26.3); a grown-up can still open it.
+REPORT_POPUPS = ("checkShowReportViewOnWarning", "checkShowReportViewOnError")
 
 #: Toolbars the Kids workbench creates. Never hidden by the takeover. Shapes
 #: live on the shelf, so only the build actions need a toolbar.
@@ -246,6 +254,9 @@ def activate():
     earlier = _hidden if _hidden is not None else _read_disk()
     _hidden = _merge(earlier, hidden) if earlier else hidden
     _write(_hidden)
+    output = FreeCAD.ParamGet(_PARAM_GROUPS["output"])
+    for name in REPORT_POPUPS:
+        output.SetBool(name, False)
 
 
 def restore():
