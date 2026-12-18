@@ -19,6 +19,19 @@ from freecad.kids import doc as kdoc
 from freecad.kids import modes
 
 GROUP = "Kids"   # the group in the Preferences list; its icon is preferences-kids.svg
+#: Where the page's values live, relative to BaseApp/Preferences.
+PREF_PATH = "Mod/Kids"
+
+
+def _bind(widget, entry):
+    """Name the parameter a widget shows, as FreeCAD's own Pref widgets do.
+
+    Reset Page and Reset Group remove the parameters of the widgets bound so
+    (and only those), then build the page again, which loads the defaults.
+    """
+    widget.setProperty("prefEntry", entry)
+    widget.setProperty("prefPath", PREF_PATH)
+    return widget
 
 
 class KidsPreferences:
@@ -34,6 +47,7 @@ class KidsPreferences:
         rows = QtWidgets.QFormLayout(levels)
         self.ceiling = QtWidgets.QComboBox()
         self.ceiling.setObjectName("Kids_Ceiling")
+        _bind(self.ceiling, "LevelCeiling")
         for value, text in kdoc.ceiling_choices():
             self.ceiling.addItem(text, value)
         self.ceiling.setToolTip(
@@ -50,6 +64,7 @@ class KidsPreferences:
         column = QtWidgets.QVBoxLayout(opening)
         self.prefer_kids = QtWidgets.QCheckBox("Open kids files in kids mode")
         self.prefer_kids.setObjectName("Kids_PreferKids")
+        _bind(self.prefer_kids, "OpenKidsFilesInKids")
         self.prefer_kids.setToolTip(
             "Off: every file opens in the mode FreeCAD is in. "
             "File > Open in kids mode… still works")
@@ -63,6 +78,7 @@ class KidsPreferences:
                             ("Height", "Print height:")):
             box = QtWidgets.QDoubleSpinBox()
             box.setObjectName("Kids_Bed" + name)
+            _bind(box, "Bed" + name)
             box.setRange(20.0, 2000.0)
             box.setDecimals(0)
             box.setSuffix(" mm")
@@ -89,9 +105,9 @@ class KidsPreferences:
         modes.set_prefer_kids(self.prefer_kids.isChecked())
         from freecad.kids import printui
         printui.set_bed([box.value() for box in self.bed])
-        chosen = self.ceiling.currentData() or 0
-        if chosen != (modes.ceiling() or 0):
-            modes.set_ceiling(chosen)      # in kids mode, the shelf follows at once
+        # Always: after Reset the parameter is already gone, so the shelf
+        # would not follow a ceiling that only changed back to the default.
+        modes.set_ceiling(self.ceiling.currentData() or 0)   # the shelf follows at once
 
 
 def register():

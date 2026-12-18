@@ -503,9 +503,14 @@ level 4 does not ship, so is not offered) and **Open kids files in kids
 mode**. `modes.set_ceiling` refreshes the shelf at once in kids mode. Not a
 lock: kids mode keeps the menu bar, so anyone can reach the page. The
 ceiling caps the shelf's level (see level-specific shelves below).
-Measured: FreeCAD's Reset Page / Reset Group do nothing to a Python page
-(it only resets pref widgets bound to a parameter), so they cannot wipe the
-shell's `ShellRecord` in the same group. Probe (fresh profile): page and
+Reset (2026-12-17): Reset Page / Reset Group remove the parameters of the
+widgets carrying `prefEntry` / `prefPath` dynamic properties, then build the
+page again (measured: the old page lingers hidden, the new one shows the
+defaults). The page's plain Qt widgets carry them (`settings._bind`), so
+Reset reaches LevelCeiling, OpenKidsFilesInKids and BedWidth/Depth/Height
+and nothing else: `ShellRecord` and `SnapMM` in the same group survive
+(measured). `saveSettings` always calls `set_ceiling`, since after a Reset
+the parameter is already gone and the shelf would not otherwise follow. Probe (fresh profile): page and
 icon listed, choices, save, cancel leaves values, a level-3 file opened
 from Part with the setting off stays in Part, ceiling 1 caps the shelf in
 kids mode and lifting it shows level 3 at once.
