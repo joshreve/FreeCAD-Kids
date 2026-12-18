@@ -136,3 +136,19 @@ TOOL_LEVELS = {"Draw": 3, "Blocks": 1}
 def tools_for_level(level):
     """The tool tiles on a level's shelf, in display order."""
     return [name for name, first in TOOL_LEVELS.items() if first <= level]
+
+
+#: The action bar's tools, with the first level that offers each, cumulative
+#: like the shelf. Blocks (level 1) moves, colours, copies and drops what it
+#: builds; Shapes (level 2) adds the rest of building with solids and holes;
+#: Draw & Lift (level 3) adds changing an outline and spinning or lifting it.
+ACTION_LEVELS = {
+    "Move": 1, "Colour": 1, "Duplicate": 1, "Drop": 1,
+    "Resize": 2, "Hole": 2, "Group": 2, "Ungroup": 2, "Align": 2, "Mirror": 2,
+    "Outline": 3, "Spin": 3, "Lift": 3,
+}
+
+
+def actions_for_level(level):
+    """The action bar tools a level offers."""
+    return {name for name, first in ACTION_LEVELS.items() if first <= level}

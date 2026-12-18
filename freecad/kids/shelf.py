@@ -437,12 +437,22 @@ def show():
     from freecad.kids import modes
     ceiling = modes.ceiling()
     _shelf.set_level(kdoc.shown_level(FreeCAD.ActiveDocument, ceiling, _picked), ceiling)
+    _offer_level_tools(_shelf.level)
     if FreeCAD.ActiveDocument is not None:
         _shelf.show_lesson(FreeCAD.ActiveDocument)
     else:
         _shelf.lesson.hide()
     _shelf.show()
     return _shelf
+
+
+def _offer_level_tools(level):
+    """The toolbar and the action bar offer what the shelf's level does."""
+    from freecad.kids import actionbar, commands
+    commands.show_for_level(level)
+    bar = actionbar.controller()
+    if bar is not None:
+        bar.sync()
 
 
 def hide():

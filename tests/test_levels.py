@@ -57,3 +57,23 @@ def test_making_things_never_changes_a_kids_file_level(doc):
     kdoc.set_level(doc, 1)
     placement.create(doc, catalog.BY_KEY["Box"], level=3)
     assert kdoc.level_of(doc) == 1
+
+
+def test_the_action_bar_offers_tools_by_level():
+    assert catalog.actions_for_level(1) == {"Move", "Colour", "Duplicate", "Drop"}
+    two = catalog.actions_for_level(2)
+    assert two > catalog.actions_for_level(1)
+    assert {"Resize", "Hole", "Group", "Ungroup", "Align", "Mirror"} <= two
+    assert not {"Outline", "Spin", "Lift"} & two
+    assert catalog.actions_for_level(3) == set(catalog.ACTION_LEVELS)
+    assert all(level in kdoc.LEVEL_NAMES for level in catalog.ACTION_LEVELS.values())
+
+
+def test_the_toolbar_follows_the_action_bar_levels():
+    from freecad.kids import commands
+    assert set(commands.COMMAND_ACTIONS.values()) <= set(catalog.ACTION_LEVELS)
+    assert set(commands.COMMAND_ACTIONS) | {"Kids_Grid"} == set(commands.BUILD_COMMANDS)
+    assert commands.offered("Kids_Move", level=1)
+    assert not commands.offered("Kids_ToggleHole", level=1)
+    assert commands.offered("Kids_ToggleHole", level=2)
+    assert commands.offered("Kids_Grid", level=1)

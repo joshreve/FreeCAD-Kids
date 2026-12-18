@@ -465,19 +465,21 @@ class Controller(QtCore.QObject):
             return
         idle = self.mode == IDLE
         one = idle and self.obj is not None
-        bar.move_btn.setVisible(one)
-        bar.resize_btn.setVisible(one and sizing.can_resize(self.obj))
-        bar.hole_btn.setVisible(idle)
+        offered = level_actions()
+        bar.move_btn.setVisible(one and "Move" in offered)
+        bar.resize_btn.setVisible(one and "Resize" in offered and sizing.can_resize(self.obj))
+        bar.hole_btn.setVisible(idle and "Hole" in offered)
         bar.hole_btn.setChecked(bool(targets) and all(build.is_hole(o) for o in targets))
-        bar.duplicate_btn.setVisible(idle)
-        bar.group_btn.setVisible(idle and len(self.many) > 1)
-        bar.ungroup_btn.setVisible(idle and any(build.can_ungroup(o) for o in targets))
-        bar.mirror_btn.setVisible(idle and build.can_mirror(targets))
-        bar.align_btn.setVisible(idle and len(self.many) > 1)
-        drawn = one and outline.editable(self.obj) is not None
+        bar.duplicate_btn.setVisible(idle and "Duplicate" in offered)
+        bar.group_btn.setVisible(idle and "Group" in offered and len(self.many) > 1)
+        bar.ungroup_btn.setVisible(idle and "Ungroup" in offered
+                                   and any(build.can_ungroup(o) for o in targets))
+        bar.mirror_btn.setVisible(idle and "Mirror" in offered and build.can_mirror(targets))
+        bar.align_btn.setVisible(idle and "Align" in offered and len(self.many) > 1)
+        drawn = one and "Outline" in offered and outline.editable(self.obj) is not None
         bar.outline_btn.setVisible(drawn)
-        bar.spin_btn.setVisible(drawn and outline.is_lifted(self.obj))
-        bar.lift_btn.setVisible(drawn and outline.is_spun(self.obj))
+        bar.spin_btn.setVisible(drawn and "Spin" in offered and outline.is_lifted(self.obj))
+        bar.lift_btn.setVisible(drawn and "Lift" in offered and outline.is_spun(self.obj))
         bar.tip.setVisible(self.mode == OUTLINE)
         self._drop_seen = None
         self._check_drop()
@@ -485,7 +487,7 @@ class Controller(QtCore.QObject):
         bar.snap_label.setVisible(self.mode in (RESIZING, OUTLINE))
         bar.snap.setVisible(self.mode in (RESIZING, OUTLINE))
         bar.sizes.setVisible(not idle)
-        bar.colour_btn.setVisible(one)
+        bar.colour_btn.setVisible(one and "Colour" in offered)
         if one:
             bar.colour_btn.setIcon(_swatch_icon(colours.current(self.obj)))
         bar.done_btn.setVisible(not idle)
@@ -895,6 +897,12 @@ def stop():
     if _controller is not None:
         _controller.stop()
         _controller = None
+
+
+def level_actions():
+    """The action bar tools the shelf's level offers."""
+    from freecad.kids import catalog, shelf
+    return catalog.actions_for_level(shelf.current_level())
 
 
 def controller():

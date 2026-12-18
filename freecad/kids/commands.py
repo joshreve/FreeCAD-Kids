@@ -11,6 +11,36 @@ ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")
 SHAPE_COMMANDS = [shape.command for shape in catalog.SHAPES]
 BUILD_COMMANDS = ["Kids_Move", "Kids_Resize", "Kids_ToggleHole", "Kids_Duplicate", "Kids_Group",
                   "Kids_Ungroup", "Kids_Align", "Kids_Mirror", "Kids_Drop", "Kids_Grid"]
+#: The action bar tool each build command is, for its level (catalog.ACTION_LEVELS).
+#: The grid is not a tool: every level has it.
+COMMAND_ACTIONS = {"Kids_Move": "Move", "Kids_Resize": "Resize", "Kids_ToggleHole": "Hole",
+                   "Kids_Duplicate": "Duplicate", "Kids_Group": "Group",
+                   "Kids_Ungroup": "Ungroup", "Kids_Align": "Align", "Kids_Mirror": "Mirror",
+                   "Kids_Drop": "Drop"}
+
+
+def offered(command, level=None):
+    """Whether the shelf's level (or ``level``) offers a build command."""
+    action = COMMAND_ACTIONS.get(command)
+    if action is None:
+        return True
+    if level is None:
+        from freecad.kids import shelf
+        level = shelf.current_level()
+    return catalog.ACTION_LEVELS[action] <= level
+
+
+def show_for_level(level):
+    """Hide the build commands a level does not offer, on the toolbar and menu.
+
+    FreeCAD names each command's action after the command, and the toolbar
+    and the menu share it. IsActive refuses them too, for shortcuts.
+    """
+    from PySide6 import QtGui
+    window = FreeCADGui.getMainWindow()
+    for command in COMMAND_ACTIONS:
+        for action in window.findChildren(QtGui.QAction, command):
+            action.setVisible(offered(command, level))
 
 
 def add_shape(shape, at=None, level=None):
@@ -76,6 +106,8 @@ class _Move:
         }
 
     def IsActive(self):
+        if not offered("Kids_Move"):
+            return False
         return len(FreeCADGui.Selection.getSelection()) == 1
 
     def Activated(self):
@@ -99,6 +131,8 @@ class _Resize:
         }
 
     def IsActive(self):
+        if not offered("Kids_Resize"):
+            return False
         from freecad.kids import actionbar, sizing
         sel = FreeCADGui.Selection.getSelection()
         return (actionbar.controller() is not None and len(sel) == 1
@@ -120,6 +154,8 @@ class _ToggleHole:
         }
 
     def IsActive(self):
+        if not offered("Kids_ToggleHole"):
+            return False
         return bool(FreeCADGui.Selection.getSelection())
 
     def Activated(self):
@@ -135,6 +171,8 @@ class _Duplicate:
         }
 
     def IsActive(self):
+        if not offered("Kids_Duplicate"):
+            return False
         return bool(FreeCADGui.Selection.getSelection())
 
     def Activated(self):
@@ -150,6 +188,8 @@ class _Group:
         }
 
     def IsActive(self):
+        if not offered("Kids_Group"):
+            return False
         return len(FreeCADGui.Selection.getSelection()) > 1
 
     def Activated(self):
@@ -165,6 +205,8 @@ class _Ungroup:
         }
 
     def IsActive(self):
+        if not offered("Kids_Ungroup"):
+            return False
         return any(build.can_ungroup(o) for o in FreeCADGui.Selection.getSelection())
 
     def Activated(self):
@@ -182,6 +224,8 @@ class _Align:
         }
 
     def IsActive(self):
+        if not offered("Kids_Align"):
+            return False
         return len(FreeCADGui.Selection.getSelection()) > 1
 
     def Activated(self):
@@ -205,6 +249,8 @@ class _Mirror:
         }
 
     def IsActive(self):
+        if not offered("Kids_Mirror"):
+            return False
         return bool(FreeCADGui.Selection.getSelection())
 
     def Activated(self):
@@ -226,6 +272,8 @@ class _Drop:
         }
 
     def IsActive(self):
+        if not offered("Kids_Drop"):
+            return False
         return bool(FreeCADGui.Selection.getSelection())
 
     def Activated(self):

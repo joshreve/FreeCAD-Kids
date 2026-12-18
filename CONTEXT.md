@@ -528,6 +528,17 @@ until the event loop deletes them, so set_level removes and hides them first;
 area does not pass its contents' width to the dock, so it has a minimum
 width of two tiles (a narrow dock clipped the second column).
 
+**Action bar per level (2026-12-17).** The action bar and the Build toolbar
+are per level too, cumulative like the shelf (`catalog.ACTION_LEVELS`,
+`actions_for_level`): level 1 Move, Colour, Duplicate, Drop; level 2 adds
+Resize, Hole, Group, Ungroup, Align, Mirror; level 3 adds Outline, Spin, Lift
+(so a level-2 Star resizes but its outline is a Draw & Lift thing).
+`shelf.show()` calls `commands.show_for_level` (hides the commands' QActions,
+found by objectName = command name, shared by toolbar and menu; measured) and
+re-syncs the bar. Build commands' IsActive also check `commands.offered`.
+The walkthrough has level-1 words for the action bar step and shows the Group
+step from level 2.
+
 **Big-icon stylesheet (2026-12-16).** `style.py` styles only kids-owned
 widgets: the Kids Build toolbar (40 px icons, text under, 44 px targets, set
 on that toolbar in Activated), the shelf body (`#KidsShelfBody`) and the

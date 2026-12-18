@@ -49,11 +49,13 @@ STEPS = (
     Step("Change a shape",
          "Click a shape to choose it. A bar appears next to it: Move, Resize, "
          "Colour, Hole and more.",
-         VIEW),
+         VIEW,
+         text_blocks="Click what you built to choose it. A bar appears next to it: "
+                     "Move, Colour and Duplicate."),
     Step("Put shapes together",
          "Choose two shapes and Group them to join them. Make one a Hole first "
          "and grouping cuts it out of the other.",
-         TOOLBAR),
+         TOOLBAR, level=2),
     Step("Made a mistake?",
          "Press Ctrl+Z to undo it. Press it again to undo more."),
     Step("For grown-ups",

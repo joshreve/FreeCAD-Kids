@@ -29,3 +29,11 @@ def test_level_1_talks_about_blocks():
 def test_steps_are_short_enough_to_read():
     for step in w.STEPS:
         assert len(step.text.split()) <= 40 and len(step.title) <= 30
+
+
+def test_level_1_names_only_the_tools_it_offers():
+    steps = w.steps_for(1)
+    assert "Put shapes together" not in titles(steps)
+    (view_step,) = [s for s in steps if s.target == w.VIEW]
+    assert "Resize" not in view_step.text and "Hole" not in view_step.text
+    assert "Put shapes together" in titles(w.steps_for(2))
