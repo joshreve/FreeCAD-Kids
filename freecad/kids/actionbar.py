@@ -23,7 +23,7 @@ Select one shape and a small bar appears beside it in the 3D view:
   a round shape standing up, or lay it back down.
 - **Mirror**: flip left-right, front-back or upside down (several shapes
   flip together, as one arrangement).
-- **Size reference** (a see-through banana, apple, ruler, die or toy brick
+- **Size reference** (a see-through banana, apple, coin, bank card, battery...
   beside the model): Move, Drop, and a button naming what it is ("Banana")
   whose menu switches it to another kind. Nothing else: it is not part of
   the model, and is left out when several things are selected.

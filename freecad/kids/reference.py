@@ -1,4 +1,5 @@
-"""Size references: a banana, an apple, a ruler, a die, a toy brick.
+"""Size references: a banana, an apple, a ruler, a die, a toy brick, a coin,
+a bank card and an AA battery.
 
 Something every child knows the size of, put beside a model so its size
 means something: is the rocket longer than a banana? A reference is drawn
@@ -121,12 +122,45 @@ def _toy_brick():
     return parts[0].fuse(parts[1:]).removeSplitter()
 
 
+def _coin():
+    """A coin 24.26 mm across, 1.75 mm thick (a US quarter; a euro is 23.25),
+    with a raised rim on both faces."""
+    import Part
+    radius, thick, rim, sink = 24.26 / 2, 1.75, 1.2, 0.2
+    coin = Part.makeCylinder(radius, thick)
+    for z in (thick - sink, 0.0):
+        coin = coin.cut(Part.makeCylinder(radius - rim, sink, FreeCAD.Vector(0, 0, z)))
+    return coin
+
+
+def _card():
+    """A bank card: 85.60 x 53.98 x 0.76 mm with 3.18 mm round corners (ISO 7810)."""
+    import Part
+    card = Part.makeBox(85.60, 53.98, 0.76)
+    upright = [e for e in card.Edges
+               if abs(e.Vertexes[0].Point.z - e.Vertexes[1].Point.z) > 0.5]
+    return card.makeFillet(3.18, upright)
+
+
+def _aa_battery():
+    """An AA battery lying down: 50.5 mm long with its + end, 14.5 mm across."""
+    import Part
+    x = FreeCAD.Vector(1, 0, 0)
+    centre = FreeCAD.Vector(0, 0, 14.5 / 2)
+    body = Part.makeCylinder(14.5 / 2, 49.5, centre, x)
+    nub = Part.makeCylinder(5.5 / 2, 1.0, centre + x * 49.5, x)
+    return body.fuse(nub).removeSplitter()
+
+
 KINDS = (
     Kind("Banana", "Banana", "about 20 cm long", (0.98, 0.85, 0.22), _banana),
     Kind("Apple", "Apple", "about 8 cm across", (0.80, 0.12, 0.12), _apple),
     Kind("Ruler", "30 cm ruler", "30 cm", (0.95, 0.93, 0.80), _ruler),
     Kind("Die", "Die", "16 mm", (0.96, 0.96, 0.96), _die),
     Kind("ToyBrick", "Toy brick (2 x 4)", "32 mm long", (0.15, 0.40, 0.85), _toy_brick),
+    Kind("Coin", "Coin", "24 mm across", (0.78, 0.78, 0.80), _coin),
+    Kind("Card", "Bank card", "86 x 54 mm", (0.20, 0.62, 0.45), _card),
+    Kind("Battery", "AA battery", "50 mm long", (0.85, 0.55, 0.20), _aa_battery),
 )
 BY_KEY = {k.key: k for k in KINDS}
 DEFAULT = "Banana"

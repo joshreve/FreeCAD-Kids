@@ -246,7 +246,7 @@ class Shelf(QtWidgets.QDockWidget):
             self.reference_tile = self._tile(
                 "Size reference", "reference.svg",
                 "Put something you know beside your model, to see how big it is: "
-                "a banana, an apple, a ruler, a die or a toy brick")
+                "a banana, an apple, a coin, a card, a battery and more")
             self.reference_tile.setObjectName("KidsTile_Reference")
             self.reference_tile.clicked.connect(self.on_reference)
         tools = {"Draw": self.draw_tile, "Blocks": self.blocks_tile,

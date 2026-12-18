@@ -170,7 +170,7 @@ GUI test runs must use `-u`/`-s` scratch configs: FreeCAD writes `user.cfg` even
 ### A1 status: functionally complete, verified in the 26.3 GUI
 
 - `catalog.py`: the 8 level-2 shapes (Box, Cylinder, Ball, Cone, Ring, Roof,
-  Pyramid, Polygon Prism; later Cup, Egg), all **native** Part primitives at Tinkercad's 20 mm. Roof
+  Pyramid, Prism; later Cup, Egg), all **native** Part primitives at Tinkercad's 20 mm. Roof
   and Pyramid are `Part::Wedge`s stood up by a Placement rotation. `Part::Tube`
   is excluded because it is a Python feature. `tiers.PRIMITIVES` derives from
   the catalog.
@@ -262,7 +262,7 @@ resize, set_centre and _keep_on) to `KEEP_DECIMALS` = 6.
 - Colour: 12 named colours (tooltips; the current one shows pressed). Sets
   `ViewObject.ShapeColor`; one undo step ("Colour Box"), undo verified.
 - Shape settings on the Resize bar: Cone **Top** (diameter; Radius2, nudged off
-  equal-to-bottom, which OCCT rejects), Prism **Sides** 3–12 (shelf tile renamed Hexagon → Polygon Prism, key `Prism`), Cylinder and
+  equal-to-bottom, which OCCT rejects), Prism **Sides** 3–12 (shelf tile renamed Hexagon → Polygon Prism → Prism, key `Prism`), Cylinder and
   Torus **Angle** 10–360° (half pipe, arch).
 - Shelf: **Cup** (a Part::Cone wider at the top) and **Egg** (Part::Ellipsoid,
   Length/Width/Height handles). Oval ring deferred: no native type.
@@ -567,7 +567,9 @@ reference** tile (every level). Kinds: Banana (197 mm along its curve, a
 loft of circles on a 140 mm arc), Apple (80 x 74, a revolved B-spline),
 30 cm ruler (310 x 30 x 2, half-cm marks), Die (16 mm, rounded, pips sum to
 7), Toy brick 2 x 4 (31.8 x 15.8 x 9.6 + 1.7 studs; "toy brick", not the
-trademark). A plain `Part::Feature` with a hidden `KidsReference` string,
+trademark); added the same day: Coin (24.26 x 1.75, a US quarter, rimmed),
+Bank card (ISO 7810: 85.60 x 53.98 x 0.76, 3.18 corners), AA battery (50.5
+long with its + end, 14.5 across, lying down). A plain `Part::Feature` with a hidden `KidsReference` string,
 labelled "Size reference: Banana": opens without the addon. Selected alone,
 the bar offers Move, Drop and a "Banana ▾" button whose menu (kinds with
 sizes) switches it (`build.switch_reference`, one undo step, keeps its

@@ -5,7 +5,8 @@ from freecad.kids import bbox, build, catalog, placement, printing, reference, r
 
 #: Each kind's real size: its longest side, in mm, and how close it must be.
 SIZES = {"Banana": (197, 5), "Apple": (80.4, 1), "Ruler": (310, 0.01), "Die": (16, 0.01),
-         "ToyBrick": (31.8, 0.01)}
+         "ToyBrick": (31.8, 0.01), "Coin": (24.26, 0.01), "Card": (85.6, 0.01),
+         "Battery": (50.5, 0.01)}
 
 
 def test_every_kind_has_a_real_size():
@@ -24,6 +25,16 @@ def test_each_kind_is_one_valid_solid_at_its_real_size(kind):
 def test_a_toy_brick_is_two_by_four_with_studs():
     box = bbox.local(reference.BY_KEY["ToyBrick"].build())
     assert (box.XLength, box.YLength, box.ZLength) == pytest.approx((31.8, 15.8, 11.3), abs=1e-6)
+
+
+def test_coin_card_and_battery_have_their_standard_sizes():
+    sizes = {k: bbox.local(reference.BY_KEY[k].build()) for k in ("Coin", "Card", "Battery")}
+    coin, card, battery = sizes["Coin"], sizes["Card"], sizes["Battery"]
+    assert (coin.XLength, coin.ZLength) == pytest.approx((24.26, 1.75), abs=1e-6)
+    assert (card.XLength, card.YLength, card.ZLength) == pytest.approx(
+        (85.60, 53.98, 0.76), abs=1e-6)
+    assert (battery.XLength, battery.YLength, battery.ZLength) == pytest.approx(
+        (50.5, 14.5, 14.5), abs=1e-6)
 
 
 def test_a_reference_stands_on_the_floor_beside_the_model(doc):
