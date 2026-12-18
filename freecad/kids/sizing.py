@@ -410,6 +410,73 @@ def set_length(obj, handle, value):
     return length(obj, handle)
 
 
+# -- keeping the shape: every size together ----------------------------------------
+
+def begin_even(obj):
+    """Start for an even scale: every parameter any handle spans, once."""
+    names = []
+    for h in handles_for(obj):
+        for p in h.params:
+            key = _OUTLINE if p.startswith(_OUTLINE) else p   # one outline, scaled whole
+            if key not in names:
+                names.append(key)
+    if obj.TypeId == "Part::Ellipsoid" and obj.Radius3.Value == 0:
+        obj.Radius3 = obj.Radius2.Value
+        obj.Document.recompute()
+    return Start(
+        params={p: (outline.editable(obj) if p == _OUTLINE else _param(obj, p)) for p in names},
+        placement=FreeCAD.Placement(obj.Placement),
+        box=local_box(obj),
+        zmin=bbox.tight(obj.Shape).ZMin,
+    )
+
+
+def _scale_even(obj, start, factor):
+    for name, value in start.params.items():
+        if name == _OUTLINE:
+            outline.write(outline.sketch_of(obj), outline.uniform(value, factor))
+        else:
+            _set_param(obj, name, value, factor)
+    _keep_torus_valid(obj)
+    obj.Document.recompute()
+
+
+def scale_even(obj, handle, start, pull, step=1.0):
+    """Like resize, but the whole shape grows or shrinks by the same amount
+    every way, keeping its look. The side opposite the handle stays put, the
+    shape stays centred the other ways and stays on the floor. Returns the
+    new length along the handle (snapped to ``step``)."""
+    low, high = _span(start.box, handle.axis)
+    old = high - low
+    smallest = min(b - a for a, b in (_span(start.box, ax) for ax in (_X, _Y, _Z))
+                   if b - a > 1e-9)
+    new = max(MIN_SIZE * old / smallest, _snap(old + pull, step))
+    _scale_even(obj, start, new / old)
+    box = local_box(obj)
+    shift = FreeCAD.Vector()
+    for ax in (_X, _Y, _Z):
+        a0, b0 = _span(start.box, ax)
+        a1, b1 = _span(box, ax)
+        if ax == handle.axis:
+            setattr(shift, ax, a0 - a1)                       # near side stays
+        else:
+            setattr(shift, ax, (a0 + b0) / 2 - (a1 + b1) / 2)   # centred
+    placement = FreeCAD.Placement(start.placement)
+    placement.Base = _clean_vector(start.placement.Base + start.placement.Rotation.multVec(shift))
+    obj.Placement = placement
+    obj.Document.recompute()
+    _keep_on(obj, start.zmin)
+    return length(obj, handle)
+
+
+def set_length_even(obj, handle, value):
+    """Make the shape exactly ``value`` mm along the handle, every other size
+    scaled with it. Returns the length reached."""
+    start = begin_even(obj)
+    low, high = _span(start.box, handle.axis)
+    return scale_even(obj, handle, start, float(value) - (high - low), step=0)
+
+
 def _keep_torus_valid(obj):
     """A ring's tube may not be fatter than the ring itself."""
     if obj.TypeId == "Part::Torus" and obj.Radius2.Value > obj.Radius1.Value * 0.9:

@@ -9,7 +9,8 @@ Select one shape and a small bar appears beside it in the 3D view:
   shows or hides FreeCAD's panel of exact values (remembered). Then **Done**.
 - **Resize**: arrows on the shape's sides (freecad.kids.resize), a snap
   choice, a box per size, the shape's other numbers (a cone's Top, a tower's
-  Sides, how far round a cylinder or ring goes), and **Done**.
+  Sides, how far round a cylinder or ring goes), and **Done**. **Keep shape**
+  (remembered) makes every arrow and typed size scale the whole shape evenly.
 - **Colour**: a grid of named colours.
 - **Hole** (pressed = a hole, shown see-through), **Duplicate** (a copy beside
   it), **Ungroup** for a group. With several shapes selected: **Group**, Hole,
@@ -34,6 +35,11 @@ Select one shape and a small bar appears beside it in the 3D view:
 
 Every box is clicked and typed into: Enter applies it exactly (one undo
 step), Esc puts the number back, Done keeps a number typed but not Entered.
+
+Two rows: the actions on top, and under them, while a tool runs, its tip,
+snap, numbers and Done (Cancel while drawing a spin line). The small arrow at
+the end of the top row shows icons only, names moving into the tooltips
+(remembered; the Draw chooser follows it too).
 
 The dots at the bar's left end are a grip: drag them to move the bar out of
 the way (the selection stays). It keeps that offset, still following the
@@ -149,6 +155,30 @@ class Grip(QtWidgets.QWidget):
 
     def mouseDoubleClickEvent(self, event):  # noqa: N802
         event.accept()
+
+
+def icons_only():
+    """Floating bars show icons only (names in the tooltips)."""
+    return FreeCAD.ParamGet(PREFS).GetBool("BarIconsOnly", False)
+
+
+def set_icons_only(on):
+    FreeCAD.ParamGet(PREFS).SetBool("BarIconsOnly", bool(on))
+
+
+def compact_button(b, compact):
+    """Show a button as its icon alone, its name moving into the tooltip, or as
+    icon and name. A button with no icon keeps its name either way. Call again
+    after changing its text."""
+    if b.property("kidsTip") is None:                  # its own tooltip, kept once
+        b.setProperty("kidsTip", b.toolTip())
+    tip = b.property("kidsTip")
+    name = b.text().replace("\u25be", "").strip()
+    icon_only = bool(compact) and not b.icon().isNull()
+    b.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly if icon_only
+                         else QtCore.Qt.ToolButtonTextBesideIcon)
+    b.setMinimumWidth(44 if icon_only else 0)
+    b.setToolTip((name + (": " + tip if tip else "")) if icon_only else tip)
 
 
 @dataclass
@@ -386,16 +416,31 @@ class ActionBar(QtWidgets.QFrame):
         self.setFrameShape(QtWidgets.QFrame.StyledPanel)
         from freecad.kids import style
         self.setStyleSheet(style.ACTION_BAR)
-        lay = QtWidgets.QHBoxLayout(self)
-        lay.setContentsMargins(6, 6, 6, 6)
-        lay.setSpacing(4)
+        outer = QtWidgets.QHBoxLayout(self)
+        outer.setContentsMargins(6, 6, 6, 6)
+        outer.setSpacing(4)
 
         # Dragging the grip moves the bar; the controller says how (on_grip_*).
         self.on_grip_press = lambda: None
         self.on_grip_drag = lambda dx, dy: None
         self.grip = Grip(lambda dx, dy: self.on_grip_drag(dx, dy),
                          lambda: self.on_grip_press())
-        lay.addWidget(self.grip)
+        outer.addWidget(self.grip)
+        # Two rows: what you can do to the shape on top, and below it the
+        # tool that is running (its tip, snap, numbers and Done).
+        rows = QtWidgets.QVBoxLayout()
+        rows.setSpacing(4)
+        outer.addLayout(rows)
+        self.actions_row = QtWidgets.QWidget()
+        lay = QtWidgets.QHBoxLayout(self.actions_row)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(4)
+        rows.addWidget(self.actions_row)
+        self.tools_row = QtWidgets.QWidget()
+        tools = QtWidgets.QHBoxLayout(self.tools_row)
+        tools.setContentsMargins(0, 0, 0, 0)
+        tools.setSpacing(4)
+        rows.addWidget(self.tools_row)
         self.move_btn = _button("Move", "move.svg")
         self.resize_btn = _button("Resize", "resize.svg")
         self.colour_btn = _button("Colour")
@@ -423,6 +468,14 @@ class ActionBar(QtWidgets.QFrame):
         self.reference_btn = _button("Banana", "reference.svg")
         self.reference_btn.setToolTip("Change it to something else you know the size of")
         self.numbers_btn = _button("Numbers", checkable=True)
+        self.keep_btn = _button("Keep shape", "keep.svg", checkable=True)
+        self.keep_btn.setToolTip("Every size changes together, so the shape keeps its look")
+        self.compact_btn = QtWidgets.QToolButton()
+        self.compact_btn.setFocusPolicy(QtCore.Qt.NoFocus)
+        self.compact_btn.setMinimumSize(30, 44)
+        font = self.compact_btn.font()
+        font.setPointSizeF(font.pointSizeF() * 1.6)
+        self.compact_btn.setFont(font)
         self.snap_label = QtWidgets.QLabel("Snap")
         self.snap = QtWidgets.QComboBox()
         self.snap.setFocusPolicy(QtCore.Qt.NoFocus)
@@ -435,15 +488,49 @@ class ActionBar(QtWidgets.QFrame):
         self.sizes_lay.setSpacing(4)
         self.fields = {}
         self.done_btn = _button("Done")
-        for w in (self.move_btn, self.resize_btn, self.colour_btn, self.hole_btn,
-                  self.duplicate_btn, self.group_btn, self.ungroup_btn, self.align_btn,
-                  self.outline_btn, self.spin_btn, self.lift_btn, self.tip,
-                  self.mirror_btn,
-                  self.drop_btn, self.reference_btn,
-                  self.numbers_btn,
-                  self.snap_label, self.snap, self.sizes, self.done_btn):
+        self.actions = (self.move_btn, self.resize_btn, self.colour_btn, self.hole_btn,
+                        self.duplicate_btn, self.group_btn, self.ungroup_btn, self.align_btn,
+                        self.outline_btn, self.spin_btn, self.lift_btn, self.mirror_btn,
+                        self.drop_btn, self.reference_btn)
+        for w in self.actions:
             lay.addWidget(w)
+        lay.addStretch(1)
+        outer.addWidget(self.compact_btn)          # the right end, beside both rows
+        for w in (self.tip, self.numbers_btn, self.keep_btn, self.snap_label, self.snap,
+                  self.sizes, self.done_btn):
+            tools.addWidget(w)
+        tools.addStretch(1)
+        self.compact = None
+        self.set_compact(icons_only())
         self.hide()
+
+    def set_compact(self, compact):
+        """Icons only (names in the tooltips), or icons with their names."""
+        compact = bool(compact)
+        if compact == self.compact:
+            return
+        self.compact = compact
+        for b in self.actions + (self.keep_btn,):
+            compact_button(b, compact)
+        self.compact_btn.setText("\u00bb" if compact else "\u00ab")
+        self.compact_btn.setToolTip("Show the names on the buttons" if compact
+                                    else "Show only icons, to take less room")
+        self.fit()
+
+    def fit(self):
+        """Size the bar to what it shows. The rows are widgets of their own,
+        whose size hints only catch up on a later event: bring every layout up
+        to date first, or the bar keeps its old size. The top row goes when it
+        has no buttons (a running tool shows only the bottom one)."""
+        self.actions_row.setVisible(any(not b.isHidden() for b in self.actions))
+        for w in (self.sizes, self.actions_row, self.tools_row):
+            w.layout().activate()
+        self.layout().activate()
+        self.adjustSize()
+
+    def name_changed(self, button):
+        """A button's name changed (the size reference's): keep its tooltip right."""
+        compact_button(button, self.compact)
 
     def set_numbers(self, numbers):
         """One labelled box per number, in order."""
@@ -557,6 +644,8 @@ class Controller(QtCore.QObject):
             self.bar.lift_btn.clicked.connect(lambda: build.lift(self.obj))
             self.bar.numbers_btn.toggled.connect(self._numbers_toggled)
             self.bar.done_btn.clicked.connect(self.done)
+            self.bar.keep_btn.toggled.connect(resize.set_keep_shape)
+            self.bar.compact_btn.clicked.connect(self._toggle_compact)
             self.bar.snap.currentIndexChanged.connect(
                 lambda _i: resize.set_snap_step(self.bar.snap.currentData()))
 
@@ -577,6 +666,7 @@ class Controller(QtCore.QObject):
         bar.reference_btn.setVisible(ref)
         if ref:
             bar.reference_btn.setText(reference.kind_of(self.obj).label + "  \u25be")
+            bar.name_changed(bar.reference_btn)
         bar.move_btn.setVisible(one and "Move" in offered)
         bar.resize_btn.setVisible(one and "Resize" in offered and sizing.can_resize(self.obj))
         bar.hole_btn.setVisible(idle and "Hole" in offered)
@@ -602,6 +692,12 @@ class Controller(QtCore.QObject):
         if one:
             bar.colour_btn.setIcon(_swatch_icon(colours.current(self.obj)))
         bar.done_btn.setVisible(not idle)
+        bar.done_btn.setText("Cancel" if self.mode == SPINNING else "Done")
+        bar.keep_btn.setVisible(self.mode == RESIZING)
+        bar.keep_btn.blockSignals(True)
+        bar.keep_btn.setChecked(resize.keep_shape())
+        bar.keep_btn.blockSignals(False)
+        bar.tools_row.setVisible(not idle)
         if self.mode in HANDLED:
             step = resize.snap_step()
             i = min(range(len(resize.SNAP_CHOICES)),
@@ -609,7 +705,7 @@ class Controller(QtCore.QObject):
             bar.snap.blockSignals(True)
             bar.snap.setCurrentIndex(i)
             bar.snap.blockSignals(False)
-        bar.adjustSize()
+        bar.fit()
         bar.show()
         bar.raise_()
         self._place()
@@ -642,6 +738,13 @@ class Controller(QtCore.QObject):
             self.offset = QtCore.QPoint(x, y) - spot
         if self.bar.pos() != QtCore.QPoint(x, y):
             self.bar.move(x, y)
+
+    def _toggle_compact(self):
+        """Icons only, or icons and names: remembered, for every floating bar."""
+        set_icons_only(not icons_only())
+        if self.bar is not None:
+            self.bar.set_compact(icons_only())
+            self._place()
 
     def _grip_pressed(self):
         self._offset_at_press = QtCore.QPoint(self.offset)
@@ -764,7 +867,7 @@ class Controller(QtCore.QObject):
     def _spin_hint(self, text):
         if self.bar is not None and self.mode == SPINNING:
             self.bar.tip.setText(text)
-            self.bar.adjustSize()
+            self.bar.fit()
 
     def _spin_ended(self):
         self.handles = None
@@ -871,7 +974,7 @@ class Controller(QtCore.QObject):
             changed |= value != field.shown
             field.show_value(value)
         if changed:
-            self.bar.adjustSize()
+            self.bar.fit()
             if from_tick and self.handles is not None and not self.handles.drag:
                 self.handles.refresh(rescale=True)      # changed under us (undo)
 
@@ -958,7 +1061,7 @@ class Controller(QtCore.QObject):
             wanted = False
         if bar.drop_btn.isHidden() == wanted:
             bar.drop_btn.setVisible(wanted)
-            bar.adjustSize()
+            bar.fit()
 
     def pick_reference(self):
         """What the size reference is: a menu of the kinds, with their sizes."""

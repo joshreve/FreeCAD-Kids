@@ -65,7 +65,7 @@ class Chooser(QtWidgets.QFrame):
         self.setObjectName("KidsDrawChooser")
         self.setAutoFillBackground(True)
         self.setFrameShape(QtWidgets.QFrame.StyledPanel)
-        self.setStyleSheet(style.ACTION_BAR)
+        self.setStyleSheet(style.ACTION_BAR.replace("#KidsActionBar", "#KidsDrawChooser"))
         lay = QtWidgets.QHBoxLayout(self)
         lay.setContentsMargins(6, 6, 6, 6)
         lay.setSpacing(4)
@@ -79,6 +79,8 @@ class Chooser(QtWidgets.QFrame):
         self.spin_btn.clicked.connect(on_spin)
         lay.addWidget(self.lift_btn)
         lay.addWidget(self.spin_btn)
+        for b in (self.lift_btn, self.spin_btn):        # icons only, like the bar
+            actionbar.compact_button(b, actionbar.icons_only())
         self.adjustSize()
 
 

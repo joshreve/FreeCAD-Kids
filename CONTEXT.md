@@ -135,7 +135,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **490 passing on both** (2026-12-18). The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **532 passing on both** (2026-12-18). The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -781,6 +781,35 @@ made), right click takes the point back, a line along the straight side
 spins it (one step "Draw shape", Resize starts), bar grip moves the bar
 with the selection kept, back from the edge at once; bar Spin on a lifted
 square round a line 4 mm beside it (Pappus volume, undo "Spin").
+
+**Bar: two rows, icons only, Keep shape, Cancel (later 2026-12-18).**
+User asks; measured with a box selected in the probe:
+
+- *Two rows, judged:* the width came from a running tool sharing one row
+  with the actions (Resize with labels: actions + Snap + three boxes +
+  Done). Now `ActionBar` has `actions_row` (the verbs) over `tools_row`
+  (tip, Numbers, Keep shape, Snap, the boxes, Done/Cancel). A running tool
+  hides the actions, so the empty top row is hidden too (`fit`) and Resize
+  is one row (762 x 58 px). Wrapping the idle actions into two rows was not
+  done: icons only answers that more compactly.
+- *Icons only:* `«` / `»` at the bar's right end (`BarIconsOnly`, kept).
+  `compact_button` drops the name of a button with an icon and puts it in
+  the tooltip ("Hole: A hole cuts..."); buttons with no icon (Done, Numbers)
+  keep their words. Idle box bar 732 -> 423 px. The Draw chooser follows it
+  (and now takes the bar's stylesheet: its object name had no rule).
+  Gotcha: the rows are widgets of their own, so `adjustSize` used stale
+  size hints and the bar did not shrink; `ActionBar.fit()` activates every
+  inner layout first. Use `fit()`, never `adjustSize()`, on the bar.
+- *Keep shape* (Resize only, `KeepShape`, kept): every arrow drag and typed
+  size scales the whole shape evenly. `sizing.begin_even` takes every
+  parameter any handle spans once (an outline whole, via
+  `outline.uniform`, exact for curves); `scale_even` keeps the side
+  opposite the handle, centres the other ways, stays on the floor, and
+  stops when the smallest side would go under `MIN_SIZE`. Undo step
+  "Scale <label>". Tests: every shelf shape x handle keeps its proportions
+  (sizes x f, volume x f^3), typed exact, the minimum, a drawn ring (gap
+  scales too).
+- *Cancel:* Done reads Cancel while a spin line is being drawn.
 
 **Decided, not to do:** the shelf will not grow to fit its longest label
 (it could take over the work area); if a label ever elides, shrink the

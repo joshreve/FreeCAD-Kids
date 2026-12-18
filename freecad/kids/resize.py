@@ -51,6 +51,15 @@ def set_snap_step(step):
     FreeCAD.ParamGet(PREFS).SetFloat("SnapMM", float(step))
 
 
+def keep_shape():
+    """Keep shape: every arrow and typed size scales the whole shape evenly."""
+    return FreeCAD.ParamGet(PREFS).GetBool("KeepShape", False)
+
+
+def set_keep_shape(on):
+    FreeCAD.ParamGet(PREFS).SetBool("KeepShape", bool(on))
+
+
 def gl_widget():
     """The QOpenGLWidget of the active 3D view."""
     mw = FreeCADGui.getMainWindow()
@@ -249,9 +258,10 @@ class ResizeHandles(QtCore.QObject):
         s0 = self.maths.along_line(pos, p0, u)
         if s0 is None:      # looking straight down the handle's line
             return True
-        self.drag = {"handle": h, "p0": p0, "u": u, "s0": s0,
-                     "start": sizing.begin(self.obj, h)}
-        self.obj.Document.openTransaction("Resize " + self.obj.Label)
+        even = keep_shape()
+        self.drag = {"handle": h, "p0": p0, "u": u, "s0": s0, "even": even,
+                     "start": sizing.begin_even(self.obj) if even else sizing.begin(self.obj, h)}
+        self.obj.Document.openTransaction(("Scale " if even else "Resize ") + self.obj.Label)
         self.gl.setCursor(QtCore.Qt.ClosedHandCursor)
         self.refresh()
         return True
@@ -270,7 +280,8 @@ class ResizeHandles(QtCore.QObject):
         s = self.maths.along_line(pos, d["p0"], d["u"])
         if s is None:
             return True
-        sizing.resize(self.obj, d["handle"], d["start"], s - d["s0"], snap_step())
+        change = sizing.scale_even if d["even"] else sizing.resize
+        change(self.obj, d["handle"], d["start"], s - d["s0"], snap_step())
         self.refresh()
         self.on_change()
         return True
@@ -299,9 +310,10 @@ class ResizeHandles(QtCore.QObject):
         if handle is None or self.drag:
             return None
         doc = self.obj.Document
-        doc.openTransaction("Resize " + self.obj.Label)
+        even = keep_shape()
+        doc.openTransaction(("Scale " if even else "Resize ") + self.obj.Label)
         try:
-            got = sizing.set_length(self.obj, handle, value)
+            got = (sizing.set_length_even if even else sizing.set_length)(self.obj, handle, value)
         except Exception:
             doc.abortTransaction()
             doc.recompute()

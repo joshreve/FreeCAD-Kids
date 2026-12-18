@@ -264,3 +264,64 @@ def test_angles_combine_and_a_lifted_shape_turns_in_the_air(doc):
     assert sizing.set_angle(obj, "x", 0) == pytest.approx(0)
     assert sizing.set_angle(obj, "z", 0) == pytest.approx(0, abs=1e-9)
     assert obj.Placement.Rotation.isIdentity(1e-9)
+
+
+# -- keeping the shape: every size together --------------------------------------------
+
+def _sizes(obj):
+    box = bbox.tight(obj.Shape)
+    return box.XLength, box.YLength, box.ZLength
+
+
+@pytest.mark.parametrize("case", CASES, ids=_ids)
+def test_keeping_the_shape_scales_every_size_together(doc, case):
+    shape, handle = case
+    obj = placement.create(doc, catalog.BY_KEY[shape.key], at=(10, 10))
+    sizes0, vol0 = _sizes(obj), obj.Shape.Volume
+    centre0 = bbox.tight(obj.Shape).Center
+    old = sizing.length(obj, handle)
+    new = sizing.scale_even(obj, handle, sizing.begin_even(obj), pull=old * 0.5, step=0)
+    f = new / old
+    assert f == pytest.approx(1.5, abs=1e-6)
+    for a, b in zip(sizes0, _sizes(obj), strict=True):
+        assert b == pytest.approx(a * f, rel=1e-4, abs=1e-4)
+    assert obj.Shape.Volume == pytest.approx(vol0 * f ** 3, rel=1e-3)
+    box = bbox.tight(obj.Shape)
+    assert box.ZMin == pytest.approx(0.0, abs=1e-6)
+    assert obj.TypeId == shape.type_id and obj.Shape.isValid()
+    # Centred the other ways across the floor.
+    d = sizing.axis_direction(obj, handle)
+    for ax in "xy":
+        if abs(getattr(d, ax)) < 0.5:
+            assert getattr(box.Center, ax) == pytest.approx(getattr(centre0, ax), abs=1e-3)
+
+
+def test_typing_a_size_with_the_shape_kept_is_exact_and_unsnapped(doc):
+    obj = placement.create(doc, catalog.BY_KEY["Box"], at=(0, 0))
+    obj.Length, obj.Width, obj.Height = 20, 10, 5
+    doc.recompute()
+    h = next(h for h in sizing.HANDLES["Part::Box"] if h.key == "length")
+    got = sizing.set_length_even(obj, h, 33.3)
+    assert got == pytest.approx(33.3)
+    assert (obj.Length.Value, obj.Width.Value, obj.Height.Value) == pytest.approx(
+        (33.3, 16.65, 8.325))
+
+
+def test_keeping_the_shape_never_shrinks_a_side_below_the_minimum(doc):
+    obj = placement.create(doc, catalog.BY_KEY["Box"], at=(0, 0))
+    obj.Length, obj.Width, obj.Height = 40, 20, 4
+    doc.recompute()
+    h = sizing.HANDLES["Part::Box"][0]
+    sizing.scale_even(obj, h, sizing.begin_even(obj), pull=-39.5)
+    assert min(_sizes(obj)) == pytest.approx(sizing.MIN_SIZE, abs=1e-6)
+
+
+def test_a_drawn_ring_keeps_its_shape(doc):
+    from freecad.kids import outline
+    spun = outline.make_spun(doc, [(20, 20), (26, 20), (26, 26), (20, 26)], (15, 0), (15, 40))
+    vol0, gap0 = spun.Shape.Volume, outline.gap(spun)
+    h = sizing.HANDLES["Part::Revolution"][1]
+    sizing.set_length_even(spun, h, 12)
+    assert spun.Shape.Volume == pytest.approx(vol0 * 8, rel=1e-9)
+    assert outline.gap(spun) == pytest.approx(gap0 * 2)
+    assert spun.Source.FullyConstrained
