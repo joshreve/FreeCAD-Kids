@@ -7,3 +7,5 @@ __pycache__/
 *.FCStd1
 *.FCBak
 *.egg-info/
+.vscode/
+dist/

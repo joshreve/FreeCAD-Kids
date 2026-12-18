@@ -31,7 +31,8 @@ than a dead end — you open *the same file* in the grown-up tool.
 | 3 | Draw & Lift | `Sketcher::SketchObject` + extrusion | Sketcher |
 | 4 | Build | `App::Part` + Assembly joints | Assembly |
 
-Levels 1–3 ship; level 4 is a candidate. Level is stored per document and capped per user by a
+Levels 1–3 ship (the level picker offers Blocks and Shapes; Draw & Lift is
+part of Shapes); level 4 is a candidate. Level is stored per document and capped per user by a
 ceiling, so a teacher can pin a class to one level without touching files.
 
 ## What a child sees in someone else's file
@@ -41,6 +42,12 @@ ceiling, so a teacher can pin a class to one level without touching files.
 | Native | kids-authored shapes | Everything |
 | Foreign solid | PartDesign body, imported STEP | Move, group, boolean — not reshape |
 | Scaffolding | origins, datum planes, body sketches | Nothing; hidden |
+
+## Installing
+
+See [docs/INSTALL.md](docs/INSTALL.md): with FreeCAD's Addon Manager or from a
+zip, checking it works, setting a computer up for a child, and uninstalling.
+Maintainers: [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Setting a computer up for a child
 
@@ -70,12 +77,16 @@ python -m venv --system-site-packages .venv   # from FreeCAD's own interpreter
 .venv/Scripts/python -m pytest tests -q
 ```
 
-Symlink the repo into FreeCAD's `Mod` directory for a live edit loop:
+Link the repo into FreeCAD's `Mod` folder for a live edit loop. Each FreeCAD
+version has its own (`v26-3`, `v1-1`, ...); a junction needs no admin rights:
 
 ```powershell
-New-Item -ItemType SymbolicLink -Path "$env:APPDATA\FreeCAD\Mod\freecad-kids" `
-  -Target "E:\Users\jashreve\git\freecad-kids"
+New-Item -ItemType Junction -Path "$env:APPDATA\FreeCAD\v26-3\Mod\freecad-kids" `
+  -Target "<path to your clone>\freecad-kids"
 ```
+
+Test GUI changes with a scratch profile (`FreeCAD.exe -u <copy of user.cfg>
+-s <copy of system.cfg>`), so your own settings are never written.
 
 If the interface ever gets stuck, paste this into the Python console:
 

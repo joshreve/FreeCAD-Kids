@@ -1,0 +1,16 @@
+# Left out of `git archive` (tools/release.py zip) and GitHub's own zips, so a
+# download holds only what FreeCAD loads plus the user docs. The Addon Manager
+# installs with git when it can (whole repository) and from GitHub's zip when
+# git is missing; both work, this only keeps the zip small.
+/tests          export-ignore
+/spikes         export-ignore
+/tools          export-ignore
+/.github        export-ignore
+/CONTEXT.md     export-ignore
+/docs/ENVIRONMENT.md export-ignore
+/docs/RELEASE.md     export-ignore
+/.gitattributes export-ignore
+/.gitignore     export-ignore
+
+*.FCStd binary
+*.png   binary
