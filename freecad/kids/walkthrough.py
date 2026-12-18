@@ -122,12 +122,16 @@ def _make_card():
         def __init__(self, window, steps, on_close):
             super().__init__(window)
             self.setObjectName("KidsWalkthrough")
+            from freecad.kids import style
+            # The theme's colours, as it draws the main window (the palette
+            # stays light under the dark theme).
             self.setStyleSheet(
-                "#KidsWalkthrough { background: palette(base); border: 2px solid "
+                "#KidsWalkthrough { background: %s; border: 2px solid "
                 "palette(highlight); border-radius: 12px; }"
-                "#KidsWalkthrough QLabel { color: palette(text); background: transparent; }"
+                "#KidsWalkthrough QLabel { color: %s; background: transparent; }"
                 "#KidsWalkthrough QPushButton { min-height: 40px; min-width: 88px;"
-                " padding: 4px 12px; }")
+                " padding: 4px 12px; }"
+                % (style.themed_window(window).name(), style.themed_text(window).name()))
             self.steps, self.on_close, self.index = steps, on_close, 0
             self.closed = False
             layout = QtWidgets.QVBoxLayout(self)

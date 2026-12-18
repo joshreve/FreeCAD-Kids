@@ -580,6 +580,16 @@ profile `FreeCADGui.activeWorkbench()` raises AssertionError at startup
 instead of returning None, so `modes.start` failed and open-time modes and
 the switch commands never registered; `modes.active_workbench()` catches it.
 
+**Theme colours (2026-12-17).** Under FreeCAD Dark the palette stays light
+(#f0f0f0) while the stylesheet draws #323232 with white text; a widget's
+palette after `ensurePolished()` does carry the stylesheet's colours where
+the theme styles it (main window: #323232 / #ffffff; a plain child widget:
+#f0f0f0, measured). So `style.themed_window(w)` / `themed_text(w)` read them:
+the shelf's scroll area and tile widget are transparent over the body, tiles'
+labels take the hint label's themed colour (`Shelf.match_theme`, on show);
+the gallery (was white title on a light panel under Dark) and walkthrough
+card take the main window's. Probed light and dark: shelf, gallery, card.
+
 **Preference pack (2026-12-16).** `Kids/Kids.cfg` at the repo root, declared
 as a `<preferencepack>` in package.xml (FreeCAD reads
 `<addon>/<name>/<name>.cfg`; measured: listed in Preferences > General >

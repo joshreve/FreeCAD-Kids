@@ -107,7 +107,8 @@ class Shelf(QtWidgets.QDockWidget):
         body = QtWidgets.QWidget(self)
         body.setObjectName("KidsShelfBody")
         from freecad.kids import style
-        body.setStyleSheet(style.SHELF)
+        body.setStyleSheet(style.shelf_sheet())
+        self.body = body
         layout = QtWidgets.QVBoxLayout(body)
         # The level picker: one button a level, up to the ceiling.
         self.picker = QtWidgets.QWidget(body)
@@ -172,6 +173,7 @@ class Shelf(QtWidgets.QDockWidget):
         layout.addWidget(self.hint)
         # The tiles scroll under the hint: more shapes than fit a short screen.
         tiles = QtWidgets.QWidget()
+        tiles.setObjectName("KidsShelfTiles")
         self.grid = QtWidgets.QGridLayout(tiles)
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setAlignment(QtCore.Qt.AlignTop)
@@ -184,6 +186,7 @@ class Shelf(QtWidgets.QDockWidget):
         self.scroll.setMinimumWidth(
             COLUMNS * TILE + (COLUMNS - 1) * max(self.grid.spacing(), 6) + bar + 4)
         self.scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        self.scroll.viewport().setAutoFillBackground(False)   # the body shows through
         self.scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         layout.addWidget(self.scroll, 1)
         self.setWidget(body)
@@ -197,6 +200,14 @@ class Shelf(QtWidgets.QDockWidget):
         self.building = None
         self.blocks_tile = None
         self._escape = QtGui.QShortcut(QtGui.QKeySequence("Esc"), self, self.disarm)
+
+    def match_theme(self):
+        """Tile labels in the colour the theme draws the hint in."""
+        from freecad.kids import style
+        text = style.themed_text(self.hint)
+        if text != getattr(self, "_theme_text", None):
+            self._theme_text = text
+            self.body.setStyleSheet(style.shelf_sheet(text))
 
     # -- contents -------------------------------------------------------------
 
@@ -442,6 +453,7 @@ def show():
     from freecad.kids import modes
     ceiling = modes.ceiling()
     _shelf.set_level(kdoc.shown_level(FreeCAD.ActiveDocument, ceiling, _picked), ceiling)
+    _shelf.match_theme()
     _offer_level_tools(_shelf.level)
     if FreeCAD.ActiveDocument is not None:
         _shelf.show_lesson(FreeCAD.ActiveDocument)

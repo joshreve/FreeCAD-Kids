@@ -77,9 +77,14 @@ class Gallery(QtWidgets.QFrame):
         super().__init__(window)
         self.setObjectName("KidsGallery")
         from freecad.kids import style
+        # The theme's colours, as it draws the main window: under the dark
+        # theme palette(window) is light while the theme's text is white.
+        text = style.themed_text(window)
         self.setStyleSheet(
-            "#KidsGallery { background: palette(window); border: 2px solid palette(highlight);"
-            " border-radius: 14px; }" + style.SHELF.replace("#KidsShelfBody", "#KidsGallery"))
+            "#KidsGallery { background: %s; border: 2px solid palette(highlight);"
+            " border-radius: 14px; } #KidsGallery QLabel { color: %s; }"
+            % (style.themed_window(window).name(), text.name())
+            + style.shelf_sheet(text).replace("#KidsShelfBody", "#KidsGallery"))
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(22, 16, 22, 16)
         top = QtWidgets.QHBoxLayout()
