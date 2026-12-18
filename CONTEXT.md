@@ -238,6 +238,21 @@ mesh** once a shape has been drawn: up to 0.08 mm off on a turned egg in the
 GUI, exact in headless tests (which is how it hid). `optimalBoundingBox(False)`
 ignores the mesh and is exact (1e-7 mm on 100 random turns). `bbox` always
 passes False; it also carries the own-frame box out per axis where it can.
+But not exact on a **B-spline surface** (the egg's): it comes up short at
+some sizes, never long (Radius2 6.5 read 12.94 long, 6.65 read 13.24; 26.3,
+measured 2026-12-17; the 100 turns were all one size). So `bbox` widens the
+box by each B-spline face's true extremes: sample 17x17 in (u, v), climb from
+the best sample by halving steps to 1e-9 of the range; a trimmed face (not
+all edges seams or poles) only accepts points `isPartOfDomain`. Measured: a
+whole egg about 9 ms more per measure (a drag step 18 ms headless, was 9), a
+cut egg 150 ms. `tests/test_bbox.py` checks eggs against the exact box
+(per axis, the length of that row of R * radii).
+
+**Typed numbers are stored as typed (2026-12-17).** Resize scales a
+property by typed / measured length, so measuring noise reached the
+property (letters Height 6 stored 5.9999996). `sizing.clean` rounds what is
+written from a measurement (sizes, letter size, placement shifts in
+resize, set_centre and _keep_on) to `KEEP_DECIMALS` = 6.
 
 **Second A2 round (user feedback 2026-12-13):**
 - Resize handles are 3D arrows (shaft + cone), FreeCAD's axis colours by world
@@ -441,8 +456,8 @@ refused and the bar's tip says why until the next typed value). Mirror is not
 offered (words would read backwards; `own_symmetry` is None since the
 sketch has no KidsOutline), nor Outline/Spin. Gotcha: import `Part` inside
 the function, or ruff's import sort puts it above `FreeCAD`. A typed Height
-of 6 lands at 5.9999996 (tight-box tolerance on B-spline faces); the box
-shows 6. GUI probe: tile, sketch hidden, fields Words/Size/Height, words
+of 6 landed at 5.9999996 (tight-box noise; now stored as 6, see typed
+numbers above); the box shows 6. GUI probe: tile, sketch hidden, fields Words/Size/Height, words
 typed, empty refused, size 20, undo back to "ABC".
 
 ## A4 — the shell, modes and polish

@@ -119,13 +119,29 @@ def _param(obj, name):
     return value.Value if hasattr(value, "Value") else float(value)
 
 
+#: Decimal places kept in a size or position written from a measurement. A
+#: shape's tight box is measured to about 1e-7 mm on curved faces (letters),
+#: so a typed 6 would otherwise be stored as 5.9999996; a nanometre is far
+#: below what a box shows (0.01) or a printer makes.
+KEEP_DECIMALS = 6
+
+
+def clean(value):
+    """A measured length without its measuring noise (and never -0)."""
+    return round(value, KEEP_DECIMALS) + 0.0
+
+
+def _clean_vector(v):
+    return FreeCAD.Vector(clean(v.x), clean(v.y), clean(v.z))
+
+
 def _set_param(obj, name, start, factor):
     if name == _TEXT:
-        letters.set_size(obj, start * factor)
+        letters.set_size(obj, clean(start * factor))
     elif name.startswith(_OUTLINE):
         outline.write(outline.sketch_of(obj), outline.scaled(start, name[len(_OUTLINE):], factor))
     else:
-        setattr(obj, name, start * factor)
+        setattr(obj, name, clean(start * factor))
 
 
 def handles_for(obj):
@@ -205,7 +221,7 @@ def set_centre(obj, axis, value):
     """Move the shape so its centre is at ``value`` along world ``axis``."""
     delta = float(value) - getattr(centre(obj), axis)
     placement = obj.Placement
-    placement.Base = placement.Base + _UNIT[axis] * delta
+    placement.Base = _clean_vector(placement.Base + _UNIT[axis] * delta)
     obj.Placement = placement
     obj.Document.recompute()
     return getattr(centre(obj), axis)
@@ -243,7 +259,7 @@ def _keep_on(obj, zmin):
     drop = bbox.tight(obj.Shape).ZMin - zmin
     if abs(drop) > 1e-9:
         placement = obj.Placement
-        placement.Base = placement.Base - FreeCAD.Vector(0, 0, drop)
+        placement.Base = _clean_vector(placement.Base - FreeCAD.Vector(0, 0, drop))
         obj.Placement = placement
         obj.Document.recompute()
 
@@ -331,7 +347,8 @@ def resize(obj, handle, start, pull, step=1.0):
     # Put the near side back where it was.
     shift_local = _UNIT[handle.axis] * (low - new_low)
     placement = FreeCAD.Placement(start.placement)
-    placement.Base = start.placement.Base + start.placement.Rotation.multVec(shift_local)
+    placement.Base = _clean_vector(
+        start.placement.Base + start.placement.Rotation.multVec(shift_local))
     obj.Placement = placement
     obj.Document.recompute()
 

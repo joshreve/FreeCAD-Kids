@@ -62,6 +62,19 @@ def test_size_makes_the_letters_bigger_all_over(doc):
     assert letters.size_of(obj) == pytest.approx(20)
 
 
+def test_a_typed_height_is_stored_as_typed(doc):
+    """The tight box of curved letters is measured a hair off; the property
+    must not be (a typed 6 was stored as 5.9999996)."""
+    obj = letters.make(doc, "ABC", size=10)
+    doc.recompute()
+    sizing.set_length(obj, _handle(obj, "height"), 6)
+    assert obj.LengthFwd.Value == 6.0
+    assert obj.Placement.Base.z == 0.0
+    sizing.set_centre(obj, "x", 12.5)
+    assert sizing.centre(obj).x == pytest.approx(12.5, abs=1e-6)
+    assert obj.Placement.Base.x == round(obj.Placement.Base.x, sizing.KEEP_DECIMALS)
+
+
 def test_only_size_and_height_and_nothing_else(doc):
     obj = letters.make(doc, "AB")
     assert [h.key for h in sizing.handles_for(obj)] == ["size", "height"]
