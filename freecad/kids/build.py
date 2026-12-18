@@ -198,9 +198,15 @@ def _remake(obj, name, change):
     return new
 
 
-def spin(obj):
-    """Spin a lifted drawing round its outline's left edge, standing up."""
-    return _remake(obj, "Spin", outline.spin) if can_spin(obj) else None
+def spin(obj, axis=None):
+    """Spin a lifted drawing round a spin line, standing up. ``axis``: two
+    points in the drawing's own frame (outline.spin); without one, its left
+    edge. A spin line through the outline changes nothing (returns None)."""
+    if not can_spin(obj):
+        return None
+    if axis is not None and outline.axis_problem(outline.editable(obj), *axis):
+        return None
+    return _remake(obj, "Spin", lambda o: outline.spin(o, axis=axis))
 
 
 def lift(obj):

@@ -19,8 +19,10 @@ Select one shape and a small bar appears beside it in the 3D view:
   the selection's.
 - **Outline** (a drawing): dots on its corners and sides to drag
   (freecad.kids.outline_edit), a snap choice, and **Done**.
-- **Spin** (a lifted drawing) / **Lift** (a spun one): spin the outline into
-  a round shape standing up, or lay it back down.
+- **Spin** (a lifted drawing): click two points to draw the spin line (along
+  a side or beside the outline, freecad.kids.spinline), and the outline spins
+  round it into a round shape standing up. **Lift** (a spun one) lays it
+  back down.
 - **Mirror**: flip left-right, front-back or upside down (several shapes
   flip together, as one arrangement).
 - **Size reference** (a see-through banana, apple, coin, bank card, battery...
@@ -33,7 +35,10 @@ Select one shape and a small bar appears beside it in the 3D view:
 Every box is clicked and typed into: Enter applies it exactly (one undo
 step), Esc puts the number back, Done keeps a number typed but not Entered.
 
-The bar follows the shape as the camera or the shape moves, and goes away
+The dots at the bar's left end are a grip: drag them to move the bar out of
+the way (the selection stays). It keeps that offset, still following the
+shape, until another shape is selected. The bar follows the shape as the
+camera or the shape moves, and goes away
 when nothing (or more than one thing) is selected. It is a child widget of
 the 3D view, drawn over it: nothing here changes the document except the
 tools it starts, so a file made with it is an ordinary FreeCAD file.
@@ -53,7 +58,9 @@ PREFS = resize.PREFS
 TASKS_DOCK = "Tasks"     # objectName of the dock FreeCAD puts task panels in
 GAP_PX = 16              # between the shape's outline on screen and the bar
 
-IDLE, MOVING, RESIZING, OUTLINE = "idle", "moving", "resizing", "outline"
+IDLE, MOVING, RESIZING, OUTLINE, SPINNING = "idle", "moving", "resizing", "outline", "spinning"
+#: Modes with handles or a line in the view, ended by end_resize.
+HANDLED = (RESIZING, OUTLINE, SPINNING)
 OUTLINE_TIP = "Drag a yellow dot to move a corner, a blue dot to bend a side."
 
 
@@ -86,6 +93,62 @@ def _button(text, icon=None, checkable=False):
     font.setPointSizeF(font.pointSizeF() * 1.2)
     b.setFont(font)
     return b
+
+
+def _inside(area, widget, at):
+    """(x, y) for a floating widget at ``at``, moved just enough to stay in area."""
+    x = max(area.left() + 4, min(at.x(), area.right() - widget.width() - 4))
+    y = max(area.top() + 4, min(at.y(), area.bottom() - widget.height() - 4))
+    return x, y
+
+
+class Grip(QtWidgets.QWidget):
+    """Dots at a floating bar's left end: drag them to move the bar out of the
+    way. The press lands on this widget, never the 3D view, so the selection
+    stays as it is. ``on_drag(dx, dy)`` gets how far the mouse has gone since
+    the press; ``on_press()`` comes first, to note where the bar was."""
+
+    DOT = 3
+
+    def __init__(self, on_drag, on_press=None):
+        super().__init__()
+        self.on_drag = on_drag
+        self.on_press = on_press or (lambda: None)
+        self.pressed_at = None
+        self.setFixedWidth(18)
+        self.setMinimumHeight(44)
+        self.setCursor(QtCore.Qt.SizeAllCursor)
+        self.setToolTip("Drag to move this bar")
+
+    def paintEvent(self, _event):  # noqa: N802 (Qt API)
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        p.setPen(QtCore.Qt.NoPen)
+        p.setBrush(self.palette().color(QtGui.QPalette.Mid))
+        cx, cy = self.width() / 2.0, self.height() / 2.0
+        for col in (-1, 1):
+            for row in (-2, -1, 0, 1, 2):
+                p.drawEllipse(QtCore.QPointF(cx + col * 3.5, cy + row * 6.5), self.DOT / 2.0,
+                              self.DOT / 2.0)
+
+    def mousePressEvent(self, event):  # noqa: N802
+        if event.button() == QtCore.Qt.LeftButton:
+            self.pressed_at = event.globalPosition().toPoint()
+            self.on_press()
+        event.accept()
+
+    def mouseMoveEvent(self, event):  # noqa: N802
+        if self.pressed_at is not None:
+            d = event.globalPosition().toPoint() - self.pressed_at
+            self.on_drag(d.x(), d.y())
+        event.accept()
+
+    def mouseReleaseEvent(self, event):  # noqa: N802
+        self.pressed_at = None
+        event.accept()
+
+    def mouseDoubleClickEvent(self, event):  # noqa: N802
+        event.accept()
 
 
 @dataclass
@@ -327,6 +390,12 @@ class ActionBar(QtWidgets.QFrame):
         lay.setContentsMargins(6, 6, 6, 6)
         lay.setSpacing(4)
 
+        # Dragging the grip moves the bar; the controller says how (on_grip_*).
+        self.on_grip_press = lambda: None
+        self.on_grip_drag = lambda dx, dy: None
+        self.grip = Grip(lambda dx, dy: self.on_grip_drag(dx, dy),
+                         lambda: self.on_grip_press())
+        lay.addWidget(self.grip)
         self.move_btn = _button("Move", "move.svg")
         self.resize_btn = _button("Resize", "resize.svg")
         self.colour_btn = _button("Colour")
@@ -342,7 +411,8 @@ class ActionBar(QtWidgets.QFrame):
         self.outline_btn = _button("Outline", "draw.svg")
         self.outline_btn.setToolTip("Move the corners and bend the sides")
         self.spin_btn = _button("Spin", "spin.svg")
-        self.spin_btn.setToolTip("Spin the outline round its left edge, like a pot on a wheel")
+        self.spin_btn.setToolTip(
+            "Draw a line, then the outline spins round it, like a pot on a wheel")
         self.lift_btn = _button("Lift", "lift.svg")
         self.lift_btn.setToolTip("Lay the outline down and lift it straight up")
         self.tip = QtWidgets.QLabel(OUTLINE_TIP)
@@ -408,6 +478,9 @@ class Controller(QtCore.QObject):
         self.handles = None
         self._hide_tasks_until = 0.0
         self._drop_seen = None      # what the Drop button was last worked out for
+        self.offset = QtCore.QPoint()   # where the grip has moved the bar from its spot
+        self._offset_at_press = QtCore.QPoint()
+        self._offset_for = None         # the shape that offset was made for
         self.timer = QtCore.QTimer(self)
         self.timer.timeout.connect(self._tick)
         self.timer.start(100)
@@ -444,7 +517,7 @@ class Controller(QtCore.QObject):
         obj = sel[0] if len(sel) == 1 else None
         self.many = sel if len(sel) > 1 else []
         if obj is not self.obj:
-            if self.mode in (RESIZING, OUTLINE):
+            if self.mode in HANDLED:
                 self.end_resize()
             # MOVING: FreeCAD's tool keeps its own object; _tick notices its end.
             if self.mode != MOVING:
@@ -466,6 +539,8 @@ class Controller(QtCore.QObject):
             self.gl = gl
             self.maths = resize.ViewMaths(view, gl)
             self.bar = ActionBar(gl.parentWidget())
+            self.bar.on_grip_press = self._grip_pressed
+            self.bar.on_grip_drag = self._grip_dragged
             self.bar.move_btn.clicked.connect(self.start_move)
             self.bar.resize_btn.clicked.connect(self.start_resize)
             self.bar.colour_btn.clicked.connect(self.pick_colour)
@@ -478,7 +553,7 @@ class Controller(QtCore.QObject):
             self.bar.reference_btn.clicked.connect(self.pick_reference)
             self.bar.align_btn.clicked.connect(self.pick_align)
             self.bar.outline_btn.clicked.connect(self.start_outline)
-            self.bar.spin_btn.clicked.connect(lambda: build.spin(self.obj))
+            self.bar.spin_btn.clicked.connect(self.start_spin)
             self.bar.lift_btn.clicked.connect(lambda: build.lift(self.obj))
             self.bar.numbers_btn.toggled.connect(self._numbers_toggled)
             self.bar.done_btn.clicked.connect(self.done)
@@ -516,18 +591,18 @@ class Controller(QtCore.QObject):
         bar.outline_btn.setVisible(drawn)
         bar.spin_btn.setVisible(drawn and "Spin" in offered and outline.is_lifted(self.obj))
         bar.lift_btn.setVisible(drawn and "Lift" in offered and outline.is_spun(self.obj))
-        bar.tip.setVisible(self.mode == OUTLINE)
+        bar.tip.setVisible(self.mode in (OUTLINE, SPINNING))
         self._drop_seen = None
         self._check_drop()
         bar.numbers_btn.setVisible(self.mode == MOVING)
-        bar.snap_label.setVisible(self.mode in (RESIZING, OUTLINE))
-        bar.snap.setVisible(self.mode in (RESIZING, OUTLINE))
+        bar.snap_label.setVisible(self.mode in HANDLED)
+        bar.snap.setVisible(self.mode in HANDLED)
         bar.sizes.setVisible(not idle)
         bar.colour_btn.setVisible(one and "Colour" in offered)
         if one:
             bar.colour_btn.setIcon(_swatch_icon(colours.current(self.obj)))
         bar.done_btn.setVisible(not idle)
-        if self.mode in (RESIZING, OUTLINE):
+        if self.mode in HANDLED:
             step = resize.snap_step()
             i = min(range(len(resize.SNAP_CHOICES)),
                     key=lambda n: abs(resize.SNAP_CHOICES[n] - step))
@@ -555,12 +630,27 @@ class Controller(QtCore.QObject):
                for z in (box.ZMin, box.ZMax)]
         right = max(p.x() for p in pts)
         top = min(p.y() for p in pts)
+        if targets != self._offset_for:      # another shape: back to its usual spot
+            self.offset = QtCore.QPoint()
+            self._offset_for = list(targets)
         at = self.gl.mapTo(self.bar.parentWidget(), QtCore.QPoint(int(right + GAP_PX), int(top)))
-        area = self.gl.geometry()
-        x = max(area.left() + 4, min(at.x(), area.right() - self.bar.width() - 4))
-        y = max(area.top() + 4, min(at.y(), area.bottom() - self.bar.height() - 4))
+        spot = QtCore.QPoint(*_inside(self.gl.geometry(), self.bar, at))
+        # The grip's offset is from the spot as shown (kept in the view), so a
+        # drag moves the bar at once even where that spot was pulled back in.
+        x, y = _inside(self.gl.geometry(), self.bar, spot + self.offset)
+        if self.bar.grip.pressed_at is not None:    # dragged against an edge: no overshoot
+            self.offset = QtCore.QPoint(x, y) - spot
         if self.bar.pos() != QtCore.QPoint(x, y):
             self.bar.move(x, y)
+
+    def _grip_pressed(self):
+        self._offset_at_press = QtCore.QPoint(self.offset)
+
+    def _grip_dragged(self, dx, dy):
+        """Move the bar with the grip. It keeps that offset from its usual spot
+        (so it still follows the shape) until another shape is selected."""
+        self.offset = self._offset_at_press + QtCore.QPoint(dx, dy)
+        self._place()
 
     def _tick(self):
         if self.mode != MOVING and time.monotonic() < self._hide_tasks_until:
@@ -582,7 +672,7 @@ class Controller(QtCore.QObject):
     def start_move(self):
         if self.obj is None:
             return
-        if self.mode in (RESIZING, OUTLINE):
+        if self.mode in HANDLED:
             self.end_resize()
         FreeCADGui.Selection.clearSelection()
         FreeCADGui.Selection.addSelection(self.obj)
@@ -628,7 +718,7 @@ class Controller(QtCore.QObject):
             return
         if self.mode == MOVING:
             self.done()
-        if self.mode == OUTLINE:
+        if self.mode in (OUTLINE, SPINNING):
             self.end_resize()
         self.handles = resize.ResizeHandles(self.obj, on_change=self._show_numbers)
         self.mode = RESIZING
@@ -642,13 +732,50 @@ class Controller(QtCore.QObject):
             return
         if self.mode == MOVING:
             self.done()
-        if self.mode in (RESIZING, OUTLINE):
+        if self.mode in HANDLED:
             self.end_resize()
         from freecad.kids import outline_edit
         self.handles = outline_edit.OutlineHandles(self.obj, on_change=self._outline_changed)
         self.mode = OUTLINE
         self._set_numbers([])
         self._update()
+
+    # -- spin -------------------------------------------------------------------
+
+    def start_spin(self):
+        """Spin: draw the line the drawing spins round (freecad.kids.spinline)."""
+        obj = self.obj
+        if obj is None or not build.can_spin(obj):
+            return
+        if self.mode == MOVING:
+            self.done()
+        if self.mode in HANDLED:
+            self.end_resize()
+        from freecad.kids import spinline
+        self.handles = spinline.SpinLine(
+            obj.Placement, outline.editable(obj),
+            on_done=lambda a, b: self._spin_line_drawn(obj, a, b),
+            on_hint=self._spin_hint, on_back=self._spin_ended, on_stop=self._spin_ended)
+        self.mode = SPINNING
+        self._set_numbers([])
+        self._update()
+        self._spin_hint(spinline.HINT_FIRST)
+
+    def _spin_hint(self, text):
+        if self.bar is not None and self.mode == SPINNING:
+            self.bar.tip.setText(text)
+            self.bar.adjustSize()
+
+    def _spin_ended(self):
+        self.handles = None
+        self.mode = IDLE
+        if self.bar is not None:
+            self.bar.tip.setText(OUTLINE_TIP)
+        self.sync()
+
+    def _spin_line_drawn(self, obj, a, b):
+        self._spin_ended()
+        build.spin(obj, axis=(a, b))
 
     def _outline_changed(self):
         if self.bar is not None and self.handles is not None:
@@ -751,7 +878,7 @@ class Controller(QtCore.QObject):
     def _typed(self, field):
         if self.mode == IDLE or self.bar is None or field.key not in self.bar.fields:
             return
-        self.bar.tip.setVisible(self.mode == OUTLINE)   # an old "why not" is done with
+        self.bar.tip.setVisible(self.mode in (OUTLINE, SPINNING))   # an old "why not" is done with
         if field.number.text:
             self._typed_words(field)
             return
@@ -897,6 +1024,8 @@ class Controller(QtCore.QObject):
         if self.handles is not None:
             self.handles.remove()
             self.handles = None
+        if self.mode == SPINNING and self.bar is not None:
+            self.bar.tip.setText(OUTLINE_TIP)
         self.mode = IDLE
 
     # -- both -------------------------------------------------------------------
@@ -908,7 +1037,7 @@ class Controller(QtCore.QObject):
             if gui_doc is not None and gui_doc.getInEdit() is not None:
                 gui_doc.resetEdit()
             self._after_move()
-        elif self.mode in (RESIZING, OUTLINE):
+        elif self.mode in HANDLED:
             if self.bar is not None:
                 self._apply_focused()
             self.end_resize()

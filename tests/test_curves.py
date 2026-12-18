@@ -184,6 +184,73 @@ def test_an_oval_ring(doc):
     assert spun.Source.FullyConstrained
 
 
+# Spin lines the child draws: (a, b) on the floor, in world mm.
+SQUARE6 = [(20, 20), (26, 20), (26, 26), (20, 26)]
+
+
+@pytest.mark.parametrize("a, b", [((15, 0), (15, 40)), ((15, 40), (15, 0)),     # left, both ways
+                                  ((31, 0), (31, 40)), ((31, 40), (31, 0)),     # right
+                                  ((0, 15), (40, 15)), ((0, 31), (40, 31))])   # front, back
+def test_a_drawn_spin_line_beside_the_outline_makes_a_ring(doc, a, b):
+    spun = outline.make_spun(doc, SQUARE6, a, b)
+    assert spun.TypeId == "Part::Revolution" and spun.Source.FullyConstrained
+    assert spun.Shape.isValid() and len(spun.Shape.Solids) == 1
+    assert spun.Shape.Volume == pytest.approx(36 * 2 * math.pi * 8, rel=1e-9)   # Pappus: 5 + 3
+    assert outline.gap(spun) == pytest.approx(5)
+    box = bbox.tight(spun.Shape)
+    assert box.ZMin == pytest.approx(0, abs=1e-6) and box.ZLength == pytest.approx(6)
+    assert (box.Center.x, box.Center.y) == pytest.approx((23, 23))   # where it was drawn
+
+
+def test_a_spin_line_along_a_slanted_side(doc):
+    """A triangle spun round its long side: two cones base to base."""
+    spun = outline.make_spun(doc, [(0, 0), (10, 0), (0, 10)], (10, 0), (0, 10))
+    d = (10 / math.sqrt(2)) / 3                    # the centroid's distance from that side
+    assert spun.Shape.isValid() and len(spun.Shape.Solids) == 1
+    assert spun.Shape.Volume == pytest.approx(2 * math.pi * d * 50, rel=1e-9)
+    assert outline.gap(spun) == pytest.approx(0, abs=1e-9)
+    assert bbox.tight(spun.Shape).ZLength == pytest.approx(10 * math.sqrt(2))
+
+
+def test_a_curved_outline_spins_round_a_line_on_its_far_side(doc):
+    lifted = outline.make(doc, SQUARE6)
+    ol = outline.editable(lifted)
+    ol.bulges = [0, 2, 0, 0]                       # the side x = 6 bulges outward
+    outline.reshape(lifted, ol)
+    assert outline.axis_problem(outline.editable(lifted), (7, 0), (7, 1))   # cuts the bulge
+    spun = outline.spin(lifted, axis=((9, 0), (9, 1)))     # 1 mm past the bulge's tip
+    assert spun.Shape.isValid() and len(spun.Shape.Solids) == 1
+    assert spun.Source.FullyConstrained
+    assert outline.gap(spun) == pytest.approx(1, abs=1e-6)
+
+
+@pytest.mark.parametrize("a, b", [((23, 0), (23, 40)),          # straight through
+                                  ((20, 20), (26, 26)),         # corner to corner
+                                  ((23, 23), (23.5, 23.5))])    # too short
+def test_a_spin_line_through_the_outline_is_refused(doc, a, b):
+    with pytest.raises(ValueError):
+        outline.make_spun(doc, SQUARE6, a, b)
+    assert doc.Objects == []
+    lifted = outline.make(doc, SQUARE6)
+    own = tuple(outline.own_point(lifted, FreeCAD.Vector(x, y, 0)) for x, y in (a, b))
+    assert outline.axis_problem(outline.editable(lifted), *own)
+    with pytest.raises(ValueError):
+        outline.spin(lifted, axis=own)
+
+
+def test_a_moved_and_turned_drawing_spins_round_the_line_drawn_by_it(doc):
+    lifted = outline.make(doc, SQUARE6)
+    p = lifted.Placement
+    lifted.Placement = FreeCAD.Placement(p.Base + FreeCAD.Vector(30, 0, 0),
+                                         FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), 90))
+    doc.recompute()
+    box = bbox.tight(lifted.Shape)                 # 6 x 6, turned
+    a, b = (box.XMax + 4, 0), (box.XMax + 4, 1)    # 4 mm to its right, on the floor
+    own = tuple(outline.own_point(lifted, FreeCAD.Vector(x, y, 0)) for x, y in (a, b))
+    spun = outline.spin(lifted, axis=own)
+    assert spun.Shape.Volume == pytest.approx(36 * 2 * math.pi * 7, rel=1e-9)
+
+
 @pytest.mark.parametrize("key", ["width", "height"])
 def test_a_spun_shape_resizes_exactly(doc, key):
     spun = outline.spin(outline.make(doc, VASE))

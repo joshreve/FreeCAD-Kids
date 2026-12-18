@@ -12,7 +12,8 @@ sharp). What the file gets is what a FreeCAD user would build by hand:
   is a dimension they can edit in Sketcher;
 - either a ``Part::Extrusion`` of it straight up (**lifted**), or a
   ``Part::Revolution`` of it about the sketch's y axis, stood up (**spun**:
-  vases, bowls, wheels, rings).
+  vases, bowls, wheels, rings). The child draws the spin line; the outline
+  is stored measured from it, so the line is the sketch's y axis.
 
 The outline is also kept as JSON on the sketch (``KidsOutline``) so kids mode
 can rebuild it exactly. It is trusted only while the sketch still matches it:
@@ -25,7 +26,8 @@ Rules that keep it working with everything else in kids mode:
   carries all moving and turning (it applies on top, like a group's).
 - Lifted: corners are stored from the outline's own corner (x, y >= 0), so
   it is built from its own origin like a Part::Box. Spun: x is measured from
-  the spin axis (the outline's left edge sits ``gap`` mm from it).
+  the spin axis (the outline's nearest point sits ``gap`` mm from it), y
+  along it.
 
 No FreeCADGui here.
 """
@@ -511,6 +513,27 @@ def make_from(doc, ol, height=LIFT, label="Drawing", name="Drawing"):
     return lifted
 
 
+def make_spun(doc, world_points, a, b, label="Drawing"):
+    """Spin an outline drawn on the floor round the spin line through the
+    floor points a and b (world (x, y)). Returns the Part::Revolution. The
+    caller owns the transaction. Raises ValueError (changing nothing) for a
+    bad outline or a spin line through it."""
+    reason = problem(world_points)
+    if reason:
+        raise ValueError(reason)
+    pts = tidy(world_points)
+    if area(pts) < 0:
+        pts.reverse()
+    reason = axis_problem(Outline(pts), a, b)
+    if reason:
+        raise ValueError(reason)
+    lifted = make_from(doc, Outline(pts), LIFT, label)
+    axis = tuple(own_point(lifted, FreeCAD.Vector(x, y, 0)) for x, y in (a, b))
+    spun = spin(lifted, axis=axis)
+    spun.Label = label
+    return spun
+
+
 def uniform(ol, factor):
     """The outline made bigger or smaller, every part alike (exact, curves too)."""
     return Outline([(x * factor, y * factor) for x, y in ol.corners],
@@ -676,19 +699,80 @@ def _replace(obj, new):
     return new
 
 
-def spin(obj, angle=360.0):
-    """Turn a lifted drawing into a spun one: the outline spins about its own
-    left edge, standing up, centred where the drawing was and on the floor.
-    Returns the new Part::Revolution. The caller owns the transaction."""
+#: Shorter than this is not a spin line (mm).
+MIN_AXIS = 1.0
+#: A spin line may pass this far into the outline and still count as touching (mm).
+_AXIS_TOL = 1e-6
+
+
+def axis_problem(ol, a, b):
+    """None if the outline can spin round the line through a and b (in the
+    outline's frame), else why not. The line may run along a side or beside
+    the outline, never through it: spinning it would turn the shape into itself."""
+    if _dist(a, b) < MIN_AXIS:
+        return "Click a second point further away to make the spin line."
+    up = _unit(_sub(b, a))
+    side = [(p[0] - a[0]) * up[1] - (p[1] - a[1]) * up[0] for p in polyline(ol)]
+    if min(side) < -_AXIS_TOL and max(side) > _AXIS_TOL:
+        return "The spin line can't go through the shape. Put it along a side or beside it."
+    return None
+
+
+def about_axis(ol, a, b):
+    """The outline measured from the spin line through a and b: x is the
+    distance from the line, y the distance along it from a to b. Still
+    anticlockwise (a shape beside the line on its other side is mirrored over
+    it, which spins into the same solid). Corners on the line land on x = 0."""
+    up = _unit(_sub(b, a))
+    across = (up[1], -up[0])
+    def frame(p):
+        d = _sub(p, a)
+        return (d[0] * across[0] + d[1] * across[1], d[0] * up[0] + d[1] * up[1])
+    out = Outline([frame(p) for p in ol.corners], list(ol.bulges), list(ol.rounds))
+    if min(p[0] for p in polyline(out)) < -_AXIS_TOL:       # beside it on the other side
+        out.corners = [(-x, y) for x, y in out.corners]
+    return out if area(out.corners) > 0 else _reversed(out)
+
+
+def own_point(obj, point):
+    """A world point (FreeCAD.Vector) as (x, y) in a drawing's own frame: the
+    frame its outline is stored in (the sketch sits at the solid's origin)."""
+    p = obj.Placement.inverse().multVec(point)
+    return (p.x, p.y)
+
+
+def _reversed(ol):
+    """The same outline walked the other way round (mirrored outlines need it)."""
+    n = len(ol.corners)
+    return Outline(list(reversed(ol.corners)),
+                   [ol.bulges[(n - 2 - k) % n] for k in range(n)],
+                   [ol.rounds[n - 1 - k] for k in range(n)])
+
+
+def spin(obj, angle=360.0, axis=None):
+    """Turn a lifted drawing into a spun one, standing up, centred where the
+    drawing was and on the floor. ``axis`` is the spin line, two points (x, y)
+    in the drawing's own frame (see own_point); without one the outline spins
+    about its left edge (the shelf's ready-made rings). Returns the new
+    Part::Revolution. The caller owns the transaction. Raises ValueError for
+    a spin line through the outline."""
     from freecad.kids import bbox
     sk = sketch_of(obj)
     ol = editable(obj)
     if ol is None or not is_lifted(obj):
         raise ValueError("Only a lifted drawing can be spun")
     centre = bbox.tight(obj.Shape).Center
+    if axis is None:
+        x0 = min(p[0] for p in polyline(ol))
+        axis = ((x0, 0.0), (x0, 1.0))
+    reason = axis_problem(ol, *axis)
+    if reason:
+        raise ValueError(reason)
+    ol = about_axis(ol, *axis)
     poly = polyline(ol)
     x0, y0 = min(p[0] for p in poly), min(p[1] for p in poly)
-    ol.corners = [(x - x0, y - y0) for x, y in ol.corners]   # left edge on the axis
+    dx = x0 if abs(x0) < _AXIS_TOL else 0.0      # touching: exactly on the axis
+    ol.corners = [(x - dx, y - y0) for x, y in ol.corners]   # x: distance from the axis
     doc = obj.Document
     rev = doc.addObject(REVOLUTION, "Spun")
     write(sk, ol)

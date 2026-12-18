@@ -66,7 +66,9 @@ freecad/kids/
   mirror.py     Mirror by Placement only (each primitive's own symmetry plane).
   align.py      Line shapes up on the selection's edge or centre (GUI-free).
   outline.py    Draw & Lift document side: constrained sketch + Part::Extrusion.
-  draw.py       Draw & Lift GUI: click corners on the floor (Draw tile).
+  draw.py       Draw & Lift GUI: click corners on the floor (Draw tile),
+                then a Lift / Spin chooser beside the closed outline.
+  spinline.py   Spin: two clicks draw the line an outline spins round.
   outline_edit.py  Dots to drag a drawing's corners and bend its sides.
   letters.py    Words: font outlines in a Block-constrained sketch, lifted.
   blocks.py     Blocks document side: 10 mm boxes, fused; ray -> cell maths.
@@ -77,6 +79,7 @@ freecad/kids/
   workplane.py  Floor grid layout (size, spacing, lines). GUI-free.
   grid.py       Draws the floor grid in every 3D view while Kids is on.
   actionbar.py  The floating Move / Resize / Colour / Done bar beside the selection.
+                Grip (drag dots) and _inside are shared with draw's chooser.
   shelf.py      The Shapes dock (scrolls; Draw and Blocks tiles last).
   commands.py   Thin GUI wrappers. No behaviour.
   init_gui.py   Workbench registration; classname must match package.xml.
@@ -86,10 +89,14 @@ freecad/kids/
 
 | Level | Mode | Emits | Graduates into | Phase |
 |---|---|---|---|---|
-| 1 | Blocks | `Part::MultiFuse` over boxes on a lattice | Part | A3 |
-| 2 | **Shapes** | Part primitives; booleans | Part | **A1, current** |
-| 3 | Draw & Lift | real `Sketcher::SketchObject` + extrusion | Sketcher | A4 |
+| 1 | Blocks | `Part::MultiFuse` over boxes on a lattice | Part | A3d |
+| 2 | **Shapes** | Part primitives; booleans | Part | A1, A2 |
+| 3 | Draw & Lift | real `Sketcher::SketchObject` + extrusion / revolution | Sketcher | A3a-c |
 | 4 | Build | `App::Part` + Assembly joints | Assembly | unscheduled |
+
+*Since 2026-12-17 (user decision) the picker offers Blocks and Shapes only:
+Draw & Lift is part of Shapes. Files stamped level 3 still open, shown as
+Shapes.*
 
 Each level is anchored to a real workbench so outgrowing it is an upgrade, not a
 dead end. **Not one mode per workbench** — most workbenches have no child
@@ -128,7 +135,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **445 passing on both.** The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **490 passing on both** (2026-12-18). The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -383,8 +390,10 @@ Resize stretches corners; curves and roundings don't stretch linearly, so
 `sizing.resize` measures and corrects (<= 4 passes) and puts the near side
 back from the measured box (A3c replaced the passes with a solver, below). Spin: `outline.spin` replaces the extrusion with
 a `Part::Revolution` (Source = the same sketch, Axis +y through the origin,
-Placement `STAND_UP` = 90 deg about x), the outline's left edge on the axis,
-centred where the drawing was, on the floor; `outline.lift` goes back.
+Placement `STAND_UP` = 90 deg about x), centred where the drawing was, on
+the floor; `outline.lift` goes back. *Since 2026-12-18 the child draws the
+spin line (see "Spin round a drawn line" below); the left edge is now only
+the default for the shelf's ready-made rings.*
 Settings: Round (both), Gap and Angle (spun). Mirror of a spun shape
 reflects across the plane through its axis and the middle of its sweep. An
 oval ring is a rounded outline spun with a gap. GUI: bar **Outline** mode
@@ -721,3 +730,59 @@ changes (no objects, no undo step: measured). One tool at a time: the
 shelf's `disarm` stops the ruler and starting the ruler disarms the shelf.
 Probe gotcha: on a fresh profile the first-run walkthrough's key filter
 takes Esc first while its card is up (by design), so mark it seen in probes.
+
+## Since A5 — user testing (2026-12-18)
+
+**Spin round a drawn line.** User feedback: spinning round the outline's
+left edge was not useful; the child must be able to draw the axis. Now:
+
+- Closing an outline (first corner or Enter) no longer lifts it. A small
+  chooser floats beside it (`draw.Chooser`): **Lift** (Enter, L) or
+  **Spin** (S). Backspace / right click opens the outline again; Esc stops.
+  Nothing is in the document until one is picked (one undo step "Draw shape").
+- Spin starts `spinline.SpinLine`: click the start and end of the spin
+  line (snapped to the world grid when the outline lies flat). The dashed
+  blue line is drawn right across the outline, red where it would cut
+  through it with the reason in the hint ("The spin line can't go through
+  the shape..."). Along a side or beside it is fine. Backspace / right
+  click takes the first point back, then returns to the chooser.
+- The bar's **Spin** on a lifted drawing uses the same tool (bar mode
+  `SPINNING`: tip shows the hint, Snap, Done stops). Clicks land on the
+  drawing's own outline plane (its Placement; `outline.own_point`), so a
+  moved or turned drawing works. Undo step "Spin".
+- Document side, GUI-free: `outline.axis_problem(ol, a, b)` (too short, or
+  polyline points on both sides past 1e-6 mm); `outline.about_axis` rewrites
+  the outline in the line's frame (x = distance from it, y = along a->b),
+  mirroring a shape on the line's other side (spins into the same solid)
+  and reversing it to stay anticlockwise (bulge per side moves with its side,
+  as in `flipped`). So the stored spun outline is still "x from the axis",
+  and Gap, Angle, Lift, Outline editing and Mirror work unchanged. The axis
+  direction a->b is up once stood. `outline.make_spun(doc, pts, a, b)`.
+  `build.spin(obj, axis=None)` refuses a bad line (no step). Tests in
+  `test_curves.py`: rings by Pappus with lines on all four sides and both
+  directions, a slanted side (double cone), a curved outline, refusals, and
+  a moved and turned drawing.
+
+**Grip on the floating bars.** User feedback: the bar is sometimes in the
+way. Both the action bar and the Lift/Spin chooser start with a grip of
+dots (`actionbar.Grip`); dragging it moves the bar and leaves the selection
+alone (the press lands on the grip, never the 3D view). The offset is kept
+from the bar's spot *as shown* (after keeping it in the view), so a drag
+works at once even where that spot was pulled in from off-screen, and while
+dragging it is trimmed at the view's edge so dragging back responds at once.
+The bar keeps the offset (still following the shape) until another shape is
+selected. Probe gotcha: `QTest.mouseMove(widget, pos)` takes pos relative to
+the widget, which moves while dragged; give it `mapFromGlobal` of fixed
+screen points or the drag measures 3x.
+
+GUI probe (26.3, scratch config): chooser beside the outline, grip moves it
+1:1, Backspace/Enter/S, a line through the vase refused (red, hint, nothing
+made), right click takes the point back, a line along the straight side
+spins it (one step "Draw shape", Resize starts), bar grip moves the bar
+with the selection kept, back from the edge at once; bar Spin on a lifted
+square round a line 4 mm beside it (Pappus volume, undo "Spin").
+
+**Decided, not to do:** the shelf will not grow to fit its longest label
+(it could take over the work area); if a label ever elides, shrink the
+label to fit the shelf instead. No more size references for now. The
+OrcaSlicer extruder check is on hold while the user tests.
