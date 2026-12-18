@@ -527,6 +527,10 @@ until the event loop deletes them, so set_level removes and hides them first;
 "&" in button text and dock titles is a mnemonic, so it is doubled; the scroll
 area does not pass its contents' width to the dock, so it has a minimum
 width of two tiles (a narrow dock clipped the second column).
+A level pick is not an undo step: 26.3 drops a transaction that only
+changes `Document.Meta` (measured; `test_picking_a_level_is_not_an_undo_step`
+fails if that changes), so the picker is how a pick is taken back. Re-stamping
+does mark the file modified (measured in the GUI), so the level is saved.
 
 **Action bar per level (2026-12-17).** The action bar and the Build toolbar
 are per level too, cumulative like the shelf (`catalog.ACTION_LEVELS`,

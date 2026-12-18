@@ -249,7 +249,12 @@ class Shelf(QtWidgets.QDockWidget):
             button.setChecked(True)
 
     def on_pick(self, level):
-        """A level picked on the shelf: this document's level from now on."""
+        """A level picked on the shelf: this document's level from now on.
+
+        Not an undo step: FreeCAD does not record Meta in undo, so the picker
+        itself takes a pick back. Re-stamping marks the file changed, so the
+        level is saved with it.
+        """
         global _picked
         _picked = level
         document = FreeCAD.ActiveDocument

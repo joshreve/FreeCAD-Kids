@@ -77,3 +77,17 @@ def test_the_toolbar_follows_the_action_bar_levels():
     assert not commands.offered("Kids_ToggleHole", level=1)
     assert commands.offered("Kids_ToggleHole", level=2)
     assert commands.offered("Kids_Grid", level=1)
+
+
+def test_picking_a_level_is_not_an_undo_step(doc):
+    """FreeCAD drops a transaction that only changes Meta (26.3, measured).
+
+    So a level pick is not undone by Ctrl+Z: the picker takes it back. If a
+    FreeCAD starts recording Meta, the picker could open a transaction.
+    """
+    doc.UndoMode = 1
+    kdoc.set_level(doc, 2)
+    doc.openTransaction("Pick level")
+    kdoc.set_level(doc, 1)
+    doc.commitTransaction()
+    assert doc.UndoCount == 0
