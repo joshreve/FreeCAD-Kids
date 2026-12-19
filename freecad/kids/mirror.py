@@ -24,6 +24,7 @@ on ellipsoids, and point checks took seconds per egg. No FreeCADGui here.
 import math
 
 import FreeCAD
+
 from freecad.kids import bbox, outline
 
 AXES = "xyz"

@@ -36,6 +36,7 @@ import math
 from dataclasses import dataclass, field
 
 import FreeCAD
+
 from freecad.kids import roles
 
 #: How high a freshly drawn outline is lifted (mm).

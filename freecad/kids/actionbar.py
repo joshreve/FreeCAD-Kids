@@ -53,10 +53,10 @@ import os
 import time
 from dataclasses import dataclass
 
+import FreeCAD
 import FreeCADGui
 from PySide6 import QtCore, QtGui, QtWidgets
 
-import FreeCAD
 from freecad.kids import align, build, colours, letters, outline, reference, resize, sizing
 
 ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")

@@ -6,9 +6,9 @@ floor, both still working with resize and mirror.
 """
 import math
 
+import FreeCAD
 import pytest
 
-import FreeCAD
 from freecad.kids import bbox, mirror, outline, placement, sizing, tiers
 from freecad.kids.outline import Outline
 

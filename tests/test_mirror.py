@@ -1,8 +1,8 @@
 """Mirror: the flipped shape must be exactly OCCT's mirror image, made only by
 changing Placements of native primitives."""
+import FreeCAD
 import pytest
 
-import FreeCAD
 from freecad.kids import bbox, catalog, mirror, placement, roles, tiers
 
 _N = {"x": FreeCAD.Vector(1, 0, 0), "y": FreeCAD.Vector(0, 1, 0), "z": FreeCAD.Vector(0, 0, 1)}

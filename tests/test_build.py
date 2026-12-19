@@ -3,9 +3,9 @@
 Copies must be ordinary native objects with the same roles, and ungrouping a
 group that was moved must leave its parts where the group showed them.
 """
+import FreeCAD
 import pytest
 
-import FreeCAD
 from freecad.kids import bbox, catalog, placement, roles, tiers
 
 

@@ -4,9 +4,9 @@ Each handle must move the side it sits on by exactly the pull, leave the
 opposite side where it was, keep the shape on the floor, and leave an
 ordinary native primitive behind.
 """
+import FreeCAD
 import pytest
 
-import FreeCAD
 from freecad.kids import bbox, catalog, placement, sizing, tiers
 
 

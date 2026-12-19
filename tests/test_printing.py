@@ -2,9 +2,9 @@
 import re
 import zipfile
 
+import FreeCAD
 import pytest
 
-import FreeCAD
 from freecad.kids import build, catalog, placement, printing
 
 RED, BLUE = (0.86, 0.15, 0.15), (0.20, 0.45, 0.90)

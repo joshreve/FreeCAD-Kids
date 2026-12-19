@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from xml.sax.saxutils import quoteattr
 
 import FreeCAD
+
 from freecad.kids import colours, reference, roles, tiers
 
 #: A common bed (Prusa MK4, Bambu A1/P1, Ender 3 class), in mm: width, depth, height.

@@ -12,11 +12,11 @@ Grid button; the choice is remembered (pref ``ShowGrid``).
 """
 import contextlib
 
+import FreeCAD
 import FreeCADGui
 from pivy import coin
 from PySide6 import QtCore
 
-import FreeCAD
 from freecad.kids import resize, tiers, workplane
 
 PREFS = resize.PREFS

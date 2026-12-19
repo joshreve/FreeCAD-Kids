@@ -1,8 +1,8 @@
 """Align: shapes line up exactly on the selection's edge or centre, moving
 only along the chosen axis."""
+import FreeCAD
 import pytest
 
-import FreeCAD
 from freecad.kids import align, bbox, catalog, placement, roles
 
 _SPAN = {"x": ("XMin", "XMax"), "y": ("YMin", "YMax"), "z": ("ZMin", "ZMax")}

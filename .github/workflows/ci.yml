@@ -39,6 +39,8 @@ jobs:
         run: |
           echo "FREECAD_BIN=$CONDA_PREFIX/lib" >> "$GITHUB_ENV"
           PYTHONPATH="$CONDA_PREFIX/lib" python -c "import FreeCAD; print(FreeCAD.Version()[:4])"
-      - run: python -m pytest tests -q
+      # Each failing test becomes an annotation on the run (readable without signing in).
+      - run: pip install pytest-github-actions-annotate-failures
+      - run: python -m pytest tests -q -rf
         env:
           QT_QPA_PLATFORM: offscreen

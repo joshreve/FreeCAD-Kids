@@ -50,11 +50,11 @@ _tool = None
 
 
 def _make_tool_class():
+    import FreeCAD
     import FreeCADGui
     from pivy import coin
     from PySide6 import QtCore, QtWidgets
 
-    import FreeCAD
     from freecad.kids import placement, resize
 
     class Ruler(QtCore.QObject):

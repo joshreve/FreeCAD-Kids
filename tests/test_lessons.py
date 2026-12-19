@@ -1,9 +1,9 @@
 """Lessons: real kids files at their level, and the gallery's file reading."""
 import os
 
+import FreeCAD
 import pytest
 
-import FreeCAD
 from freecad.kids import bbox, blocks, lessons, tiers
 from freecad.kids import doc as kdoc
 

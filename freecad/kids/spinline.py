@@ -20,10 +20,10 @@ FreeCAD, so the view still turns and zooms.
 """
 import contextlib
 
+import FreeCAD
 from pivy import coin
 from PySide6 import QtCore
 
-import FreeCAD
 from freecad.kids import outline, placement, resize
 
 LINE = (0.2, 0.55, 1.0)      # blue: not the outline's yellow or green

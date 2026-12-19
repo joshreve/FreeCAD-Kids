@@ -6,9 +6,8 @@ Nothing in this module may be imported on the App side: it touches FreeCADGui.
 """
 import os
 
-import FreeCADGui
-
 import FreeCAD
+import FreeCADGui
 
 ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")
 TRANSLATE = FreeCAD.Qt.translate

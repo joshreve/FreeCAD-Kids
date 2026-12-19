@@ -1,7 +1,7 @@
 """Letters: words drawn into a Block-constrained sketch and lifted."""
+import FreeCAD
 import pytest
 
-import FreeCAD
 from freecad.kids import bbox, catalog, letters, mirror, placement, sizing
 
 pytestmark = pytest.mark.skipif(letters.font_path() is None, reason="no font for letters")

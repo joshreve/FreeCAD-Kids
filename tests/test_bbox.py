@@ -2,9 +2,9 @@
 import math
 import random
 
+import FreeCAD
 import pytest
 
-import FreeCAD
 from freecad.kids import bbox
 
 

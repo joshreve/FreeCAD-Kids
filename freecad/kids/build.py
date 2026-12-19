@@ -8,9 +8,9 @@ roles, placement, mirror, align and outline (GUI-free).
 """
 import contextlib
 
+import FreeCAD
 import FreeCADGui
 
-import FreeCAD
 from freecad.kids import align, mirror, outline, placement, reference, roles
 
 HOLE_TRANSPARENCY = 70      # percent: a hole is a ghost of a shape, never colour alone

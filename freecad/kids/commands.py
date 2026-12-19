@@ -1,9 +1,9 @@
 """GUI commands. Thin wrappers; behaviour lives in build, roles, placement, doc."""
 import os
 
+import FreeCAD
 import FreeCADGui
 
-import FreeCAD
 from freecad.kids import build, catalog, placement
 
 ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")

@@ -17,11 +17,11 @@ through, so the view can still be turned and zoomed while building.
 """
 import contextlib
 
+import FreeCAD
 import FreeCADGui
 from pivy import coin
 from PySide6 import QtCore
 
-import FreeCAD
 from freecad.kids import blocks, resize, tiers
 
 GOOD = (1.0, 0.78, 0.0)  # yellow, like the hot resize arrow

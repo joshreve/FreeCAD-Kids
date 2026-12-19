@@ -85,6 +85,7 @@ def lesson_of(doc):
 def build(doc, key):
     """Fill ``doc`` with lesson ``key``'s starting point, stamped as a kids file."""
     import FreeCAD
+
     from freecad.kids import blocks, catalog, placement
     from freecad.kids import doc as kdoc
 

@@ -15,11 +15,11 @@ The document work is freecad.kids.outline (GUI-free).
 import contextlib
 import math
 
+import FreeCAD
 import FreeCADGui
 from pivy import coin
 from PySide6 import QtCore
 
-import FreeCAD
 from freecad.kids import bbox, outline, placement, resize, sizing
 
 HIT_PX = 18

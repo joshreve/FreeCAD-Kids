@@ -16,9 +16,8 @@ Parameters go to a test-only group, never the real preference groups.
 import json
 import os
 
-import pytest
-
 import FreeCAD
+import pytest
 
 QtWidgets = pytest.importorskip("PySide6.QtWidgets")
 from PySide6.QtCore import Qt  # noqa: E402

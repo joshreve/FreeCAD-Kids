@@ -7,10 +7,10 @@ what it saved. The export itself is freecad.kids.printing.
 """
 import os
 
+import FreeCAD
 import FreeCADGui
 from PySide6 import QtWidgets
 
-import FreeCAD
 from freecad.kids import colours, printing
 
 COMMAND = "Kids_Print"

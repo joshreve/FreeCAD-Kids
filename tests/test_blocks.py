@@ -1,7 +1,7 @@
 """Blocks: cubes on a lattice, as a plain box or a fuse of boxes."""
+import FreeCAD
 import pytest
 
-import FreeCAD
 from freecad.kids import bbox, blocks, mirror, placement, roles, tiers
 
 S = blocks.SIZE

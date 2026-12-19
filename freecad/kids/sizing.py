@@ -22,6 +22,7 @@ The shape stays the same native primitive with ordinary parameters.
 from dataclasses import dataclass
 
 import FreeCAD
+
 from freecad.kids import bbox, letters, outline
 
 MIN_SIZE = 1.0      # mm: no side may shrink below this

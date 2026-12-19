@@ -25,6 +25,7 @@ import json
 import os
 
 import FreeCAD
+
 from freecad.kids import roles
 
 SKETCH = "Sketcher::SketchObject"

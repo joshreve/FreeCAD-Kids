@@ -8,10 +8,9 @@ def partdesign_bracket(doc, length=8.0):
     origin and datum objects, which is exactly the scaffolding kids mode must
     hide, so this doubles as the suppression fixture.
     """
+    import FreeCAD
     import Part
     import Sketcher
-
-    import FreeCAD
 
     body = doc.addObject("PartDesign::Body", "Body")
     sketch = doc.addObject("Sketcher::SketchObject", "Sketch")

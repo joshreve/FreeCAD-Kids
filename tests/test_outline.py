@@ -5,9 +5,9 @@ sketch plus a Part::Extrusion, both native, editable in Sketcher by someone
 who has never seen this addon. And a lifted shape must work with everything
 the Shapes level offers: resize, move, mirror, align, drop, duplicate, group.
 """
+import FreeCAD
 import pytest
 
-import FreeCAD
 from freecad.kids import align, bbox, catalog, mirror, outline, placement, roles, sizing, tiers
 
 L_SHAPE = [(10, 5), (40, 5), (40, 15), (20, 15), (20, 35), (10, 35)]     # 30 x 30, not symmetric

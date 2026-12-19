@@ -19,6 +19,7 @@ transaction or touches the GUI.
 import math
 
 import FreeCAD
+
 from freecad.kids import doc as kdoc
 from freecad.kids import roles
 

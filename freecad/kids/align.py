@@ -8,6 +8,7 @@ a whole. Measured with the tight box (bbox.tight), so curved shapes line up
 on their real outline. No FreeCADGui here.
 """
 import FreeCAD
+
 from freecad.kids import bbox
 
 AXES = "xyz"

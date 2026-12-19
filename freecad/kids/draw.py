@@ -22,11 +22,11 @@ one undo step, "Draw shape".
 """
 import contextlib
 
+import FreeCAD
 import FreeCADGui
 from pivy import coin
 from PySide6 import QtCore, QtWidgets
 
-import FreeCAD
 from freecad.kids import doc as kdoc
 from freecad.kids import outline, placement, resize
 

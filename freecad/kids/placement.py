@@ -9,6 +9,7 @@ The placement is an ordinary ``Placement``: no constraints, no attachment, no
 hidden state. No FreeCADGui here.
 """
 import FreeCAD
+
 from freecad.kids import bbox, roles, tiers
 from freecad.kids import doc as kdoc
 

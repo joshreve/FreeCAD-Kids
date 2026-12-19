@@ -9,10 +9,10 @@ toolbar. Not now (or Esc) puts it away.
 """
 import os
 
+import FreeCAD
 import FreeCADGui
 from PySide6 import QtCore, QtGui, QtWidgets
 
-import FreeCAD
 from freecad.kids import lessons
 
 COMMAND = "Kids_New"

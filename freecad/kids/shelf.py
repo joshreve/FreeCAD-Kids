@@ -32,10 +32,10 @@ scaling), focusable, and carry an accessible name and a tooltip.
 """
 import os
 
+import FreeCAD
 import FreeCADGui
 from PySide6 import QtCore, QtGui, QtWidgets
 
-import FreeCAD
 from freecad.kids import catalog, placement, shell
 from freecad.kids import doc as kdoc
 

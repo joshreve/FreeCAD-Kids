@@ -21,11 +21,11 @@ one undo step; Esc cancels it.
 import contextlib
 import math
 
+import FreeCAD
 import FreeCADGui
 from pivy import coin
 from PySide6 import QtCore, QtOpenGLWidgets
 
-import FreeCAD
 from freecad.kids import sizing
 
 PREFS = "User parameter:BaseApp/Preferences/Mod/Kids"

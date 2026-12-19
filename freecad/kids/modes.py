@@ -25,10 +25,10 @@ document forward shows that document's level on the shelf.
 """
 import os
 
+import FreeCAD
 import FreeCADGui
 from PySide6 import QtCore, QtWidgets
 
-import FreeCAD
 from freecad.kids import doc as kdoc
 
 PREFS = "User parameter:BaseApp/Preferences/Mod/Kids"
