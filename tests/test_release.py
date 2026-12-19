@@ -19,6 +19,5 @@ def test_every_version_agrees():
     assert release.version()
 
 
-def test_package_metadata_is_well_formed_apart_from_the_repository_url():
-    found = _release().problems(require_clean=False)
-    assert all(release_problem.endswith("(the repository URL)") for release_problem in found)
+def test_package_metadata_is_well_formed():
+    assert _release().problems(require_clean=False) == []

@@ -21,7 +21,7 @@ where to find it:
 
 1. Open **Edit > Preferences > Addon Manager**.
 2. Under **Custom repositories**, click **+** and enter:
-   - Repository URL: `https://github.com/REPLACE_ME/freecad-kids`
+   - Repository URL: `https://github.com/joshreve/FreeCAD-Kids`
    - Branch: `main`
 3. Click **OK** to close Preferences.
 4. Open **Tools > Addon manager**, find **Kids**, and click **Install**.
