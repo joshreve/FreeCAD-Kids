@@ -3,29 +3,42 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - run: pip install ruff
+      # Pinned: a new ruff release adds rules, which would fail CI with no code change.
+      - run: pip install ruff==0.17.7
       - run: ruff check .
 
   test:
     runs-on: ubuntu-latest
-    container:
-      # FreeCAD as an importable module, no GUI, no display.
-      image: freecad/freecad:weekly-builds
-      options: --user root
+    defaults:
+      run:
+        shell: bash -el {0}   # a login shell activates the micromamba environment
     steps:
-      - uses: actions/checkout@v4
-      - name: Locate FreeCAD
+      - uses: actions/checkout@v5
+      # FreeCAD from conda-forge: importable as a module from the environment's
+      # Python, headless, no display needed.
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: ci
+          create-args: freecad pytest
+          condarc: |
+            channels:
+              - conda-forge
+          cache-environment: true
+      - name: FreeCAD version
         run: |
-          python3 -c "import FreeCAD; print(FreeCAD.Version())" ||           echo "FREECAD_BIN=/usr/lib/freecad/lib" >> $GITHUB_ENV
-      - run: pip install --break-system-packages pytest
-      - run: python3 -m pytest tests -q
+          echo "FREECAD_BIN=$CONDA_PREFIX/lib" >> "$GITHUB_ENV"
+          PYTHONPATH="$CONDA_PREFIX/lib" python -c "import FreeCAD; print(FreeCAD.Version()[:4])"
+      - run: python -m pytest tests -q
+        env:
+          QT_QPA_PLATFORM: offscreen
