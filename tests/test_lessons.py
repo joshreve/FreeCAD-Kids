@@ -91,5 +91,10 @@ def test_recent_files_are_kids_files_that_still_exist(tmp_path):
 
 def test_remembering_puts_a_file_first_once():
     paths = ["C:/a.FCStd", "C:/b.FCStd", "C:/c.FCStd"]
-    assert lessons.remembered(paths, "C:/B.FCStd") == ["C:/B.FCStd", "C:/a.FCStd", "C:/c.FCStd"]
+    assert lessons.remembered(paths, "C:/b.FCStd") == ["C:/b.FCStd", "C:/a.FCStd", "C:/c.FCStd"]
+    # Case-blind only where the file system is: on Linux B.FCStd is another file.
+    again = ["C:/B.FCStd", "C:/a.FCStd", "C:/c.FCStd"]
+    if os.name != "nt":
+        again.insert(2, "C:/b.FCStd")
+    assert lessons.remembered(paths, "C:/B.FCStd") == again
     assert len(lessons.remembered(["x%d.FCStd" % i for i in range(20)], "new.FCStd")) == 10
