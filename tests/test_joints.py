@@ -335,3 +335,55 @@ def test_a_joined_file_is_a_working_assembly_without_kids(doc, run_isolated, tmp
     assert out["SOLVE"] == "0"                         # the hinge pulls it back
     assert float(out["ZMIN"]) == pytest.approx(zmin, abs=1e-6)
     assert out["VALID"] == "True"
+
+
+# --- joining from the action bar (build, joinpick) ---------------------------
+
+def test_join_from_the_bar_is_one_undo_step_and_a_refusal_changes_nothing(doc):
+    from freecad.kids import build
+    doc.UndoMode = 1
+    a, b = box(doc, "A"), box(doc, "B", at=(30, 0, 0))
+    hole = box(doc, "H", at=(60, 0, 0))
+    roles.ensure_role(hole, roles.HOLE)
+    before = len(doc.Objects)
+    with pytest.raises(joints.JoinError, match="hole"):
+        build.join(hole, face(hole, DOWN), a, face(a, UP), joints.STICK)
+    assert len(doc.Objects) == before and joints.kids_assembly(doc) is None
+    assert build.can_join(a) and not build.can_join(hole)
+    build.join(b, face(b, DOWN), a, face(a, UP), joints.HINGE)
+    assert centre(b).z == pytest.approx(15.0) and build.can_unjoin([b])
+    assert doc.UndoNames[0] == "Join"
+    build.unjoin([b])
+    assert doc.UndoNames[0] == "Unjoin" and joints.kids_assembly(doc) is None
+    assert centre(b).z == pytest.approx(15.0) and not build.can_unjoin([a, b])
+    doc.undo()
+    assert len(joints.joints(doc)) == 1
+
+
+def test_the_picker_reads_elements_and_straight_edges(doc):
+    from freecad.kids import joinpick
+    assert joinpick.element_kind("Face12") == "Face"
+    assert joinpick.element_kind("Edge3") == "Edge"
+    assert joinpick.element_kind("Vertex1") == "Vertex"
+    assert joinpick.element_kind("") is None and joinpick.element_kind("Faces") is None
+    b = box(doc, "A", size=(20, 10, 5))
+    directions = {joinpick.straight_direction(b, "Edge%d" % i)
+                  for i in range(1, len(b.Shape.Edges) + 1)}
+    assert {tuple(round(abs(c)) for c in d) for d in directions} == {
+        (1, 0, 0), (0, 1, 0), (0, 0, 1)}
+    cyl = doc.addObject("Part::Cylinder", "C")
+    doc.recompute()
+    curved = [i for i, e in enumerate(cyl.Shape.Edges, 1) if e.Curve.TypeId == "Part::GeomCircle"]
+    assert joinpick.straight_direction(cyl, "Edge%d" % curved[0]) is None
+
+
+def test_the_picker_only_offers_shapes(doc):
+    from freecad.kids import joinpick
+    a, b = box(doc, "A"), box(doc, "B", at=(30, 0, 0))
+    stick_on_top(a, b)
+    assert joinpick.shape_at(doc, {"Object": "A", "Component": "Face1"}) is a
+    assert joinpick.shape_at(doc, None) is None
+    assert joinpick.shape_at(doc, {"Object": "Assembly"}) is None
+    ground = next(o for o in doc.Objects if joints.is_ground(o))
+    assert joinpick.shape_at(doc, {"Object": ground.Name}) is None
+    assert joinpick.shape_at(doc, {"Object": joints.joints(doc)[0].Name}) is None

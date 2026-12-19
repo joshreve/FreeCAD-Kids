@@ -141,11 +141,13 @@ def tools_for_level(level):
 #: The action bar's tools, with the first level that offers each, cumulative
 #: like the shelf. Blocks (level 1) moves, colours, copies and drops what it
 #: builds; Shapes (level 2) adds the rest: solids and holes, and changing
-#: a drawn outline, spinning or lifting it.
+#: a drawn outline, spinning or lifting it; Build (level 4) joins shapes so
+#: they stick, turn, slide or tilt (freecad.kids.joints).
 ACTION_LEVELS = {
     "Move": 1, "Colour": 1, "Duplicate": 1, "Drop": 1,
     "Resize": 2, "Hole": 2, "Group": 2, "Ungroup": 2, "Align": 2, "Mirror": 2,
     "Outline": 2, "Spin": 2, "Lift": 2,
+    "Join": 4, "Unjoin": 4,
 }
 
 

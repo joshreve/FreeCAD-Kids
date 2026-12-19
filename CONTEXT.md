@@ -77,6 +77,7 @@ freecad/kids/
   colours.py    The named colour palette.
   build.py      Hole / Group / Ungroup / Duplicate for bar and toolbar (GUI side).
   joints.py     Level 4 document side: stock Assembly joints, clusters, pieces.
+  joinpick.py   Level 4 Join: click a face of the shape that moves, then where it goes.
   workplane.py  Floor grid layout (size, spacing, lines). GUI-free.
   grid.py       Draws the floor grid in every 3D view while Kids is on.
   actionbar.py  The floating Move / Resize / Colour / Done bar beside the selection.
@@ -136,7 +137,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **557 passing on both** (2026-12-19). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **560 passing on both** (2026-12-19). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -856,8 +857,9 @@ lays joined parts out apart**, each piece on the bed.
   connected cluster; `unjoin`; a part's joints go with it when it is deleted,
   holed or grouped. Output contract + interchange tests both ways, both
   FreeCADs, reopened in a separate process.
-- **A6b — joining GUI.** Bar buttons per kind; click a face on one shape, then
-  a face on the other; it snaps on (one undo step). Joint markers; Unstick.
+- **A6b — joining GUI.** *(Done 2026-12-19; see below.)* Bar buttons per
+  kind; click a face on one shape, then a face on the other; it snaps on (one
+  undo step). Joint markers; Unstick.
 - **A6c — moving.** Drag a hinged part round its axis, a sliding one along
   its line, a ball part about its centre; Move moves a whole stuck cluster;
   typed angle/distance on the bar.
@@ -903,6 +905,35 @@ origin too) and a shape left joined to nothing leaves it. Facts found:
   at or below it, so a level 3 file (old Draw & Lift) still shows as
   Shapes now that the top level is 4. The picker offers Blocks, Shapes,
   Build; at Build the shelf and bar are Shapes' until A6b adds the joins.
+
+**A6b done (2026-12-19).** The bar's top row gains **Join** (one solid,
+non-hole shape selected) and **Unjoin** (any selected shape that is joined;
+`build.unjoin` = `joints.forget` each, one step). Join puts **Stick, Hinge,
+Slide, Ball** on the second row (exclusive, the last kind used is kept),
+with the hint line and **Cancel**, rather than four more buttons on the top
+row. `joinpick.JoinPicker`: click a face of the shape that **moves**, then a
+face of the one it **goes on** (`build.join(mover, ..., target, ...)` calls
+`joints.join(target, ..., mover, ...)`); Slide asks a third click, a
+straight edge of any shape, for its direction. Refusals come back as the
+hint (`refuse`) and the pick starts again. `joints.why_not(obj)` is the
+one-shape check (not solid, a hole). Facts found (26.3 and 1.1.1 alike):
+
+- `view.getObjectInfo(coin_pos)` names the **leaf** shape and its element
+  (`Object: Box, Component: Face6`, `ParentObject: Assembly`) for a part
+  inside the assembly; `Selection.getSelection()` resolves to the part too
+  (`getSelectionEx("", 0)` shows `Assembly` / `Box.Face6`).
+- **Act on the release, not the press.** The picker ended on the press and
+  the release went to FreeCAD, which selected what was under the mouse: the
+  new joint's marker, so the bar vanished. Joining now acts on the release.
+  (The spin line acts on the press, but its release over the floor changes
+  nothing: probed with real events, the spun shape stays selected.)
+- Joints and grounds get the stock view providers when a GUI is up
+  (`joints.dress`, as the Assembly commands do): the joint frame marker and
+  a red padlock on the part that stays still are the joint markers; no
+  kids-own labels for now. The picker ignores clicks on those markers.
+- GUI probes on 1.1.1 load the addon from the repository (it is junctioned
+  into the 26.3 profile only): `sys.path`, `freecad.__path__.append`, import
+  `freecad.kids.init_gui`, all in the probe macro.
 
 ## Release
 

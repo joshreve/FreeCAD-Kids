@@ -70,7 +70,9 @@ def test_the_action_bar_offers_tools_by_level():
     assert catalog.actions_for_level(1) == {"Move", "Colour", "Duplicate", "Drop"}
     two = catalog.actions_for_level(2)
     assert two > catalog.actions_for_level(1)
-    assert two == set(catalog.ACTION_LEVELS)
+    assert catalog.actions_for_level(3) == two
+    assert catalog.actions_for_level(4) == two | {"Join", "Unjoin"}
+    assert catalog.actions_for_level(4) == set(catalog.ACTION_LEVELS)
     assert all(level in kdoc.LEVEL_NAMES for level in catalog.ACTION_LEVELS.values())
 
 

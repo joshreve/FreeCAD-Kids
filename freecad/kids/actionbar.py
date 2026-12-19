@@ -32,12 +32,17 @@ Select one shape and a small bar appears beside it in the 3D view:
   the model, and is left out when several things are selected.
 - **Drop**, only while a selected shape is off the floor (lifted, or sunk
   into it): puts each one straight down onto the floor.
+- **Join** (Build, level 4): the second row offers Stick, Hinge, Slide and
+  Ball; click a side of the shape that moves, then the side it goes on
+  (freecad.kids.joinpick), and for Slide an edge pointing the way it slides.
+  It snaps on, one undo step. **Unjoin** takes a joined shape off what it is
+  joined to.
 
 Every box is clicked and typed into: Enter applies it exactly (one undo
 step), Esc puts the number back, Done keeps a number typed but not Entered.
 
 Two rows: the actions on top, and under them, while a tool runs, its tip,
-snap, numbers and Done (Cancel while drawing a spin line). The small arrow at
+snap, numbers and Done (Cancel while drawing a spin line or joining). The small arrow at
 the end of the top row shows icons only, names moving into the tooltips
 (remembered; the Draw chooser follows it too).
 
@@ -57,16 +62,40 @@ import FreeCAD
 import FreeCADGui
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from freecad.kids import align, build, colours, letters, outline, reference, resize, sizing
+from freecad.kids import (
+    align,
+    build,
+    colours,
+    joints,
+    letters,
+    outline,
+    reference,
+    resize,
+    sizing,
+)
 
 ICONS = os.path.join(os.path.dirname(__file__), "resources", "icons")
 PREFS = resize.PREFS
 TASKS_DOCK = "Tasks"     # objectName of the dock FreeCAD puts task panels in
 GAP_PX = 16              # between the shape's outline on screen and the bar
 
-IDLE, MOVING, RESIZING, OUTLINE, SPINNING = "idle", "moving", "resizing", "outline", "spinning"
-#: Modes with handles or a line in the view, ended by end_resize.
-HANDLED = (RESIZING, OUTLINE, SPINNING)
+IDLE, MOVING, RESIZING, OUTLINE, SPINNING, JOINING = (
+    "idle", "moving", "resizing", "outline", "spinning", "joining")
+#: Modes with a snap choice: handles or a line drawn in the view.
+SNAPPED = (RESIZING, OUTLINE, SPINNING)
+#: Modes with something of their own in the view, ended by end_resize.
+HANDLED = SNAPPED + (JOINING,)
+#: Modes whose tip line shows on the bar's second row.
+TIPPED = (OUTLINE, SPINNING, JOINING)
+#: Modes ended with Cancel: nothing is made until they finish.
+CANCELLED = (SPINNING, JOINING)
+#: The join kinds' buttons: what a child reads when hovering one.
+KIND_TIPS = {
+    joints.STICK: "Stuck together, like glue",
+    joints.HINGE: "Turns round, like a door or a wheel",
+    joints.SLIDE: "Slides along, like a drawer",
+    joints.BALL: "Tilts any way, like your shoulder",
+}
 OUTLINE_TIP = "Drag a yellow dot to move a corner, a blue dot to bend a side."
 
 
@@ -461,6 +490,18 @@ class ActionBar(QtWidgets.QFrame):
         self.lift_btn = _button("Lift", "lift.svg")
         self.lift_btn.setToolTip("Lay the outline down and lift it straight up")
         self.tip = QtWidgets.QLabel(OUTLINE_TIP)
+        self.join_btn = _button("Join", "join.svg")
+        self.join_btn.setToolTip("Join this shape to another, so it sticks, turns or slides")
+        self.unjoin_btn = _button("Unjoin", "unjoin.svg")
+        self.unjoin_btn.setToolTip("Take this shape off what it is joined to")
+        self.kind_btns = {}
+        self.kinds = QtWidgets.QButtonGroup(self)
+        self.kinds.setExclusive(True)
+        for kind in joints.KINDS:
+            b = _button(kind, "joint_%s.svg" % kind.lower(), checkable=True)
+            b.setToolTip(KIND_TIPS[kind])
+            self.kinds.addButton(b)
+            self.kind_btns[kind] = b
         self.mirror_btn = _button("Mirror", "mirror.svg")
         self.mirror_btn.setToolTip("Flip the shape the other way round")
         self.drop_btn = _button("Drop", "drop.svg")
@@ -490,14 +531,14 @@ class ActionBar(QtWidgets.QFrame):
         self.done_btn = _button("Done")
         self.actions = (self.move_btn, self.resize_btn, self.colour_btn, self.hole_btn,
                         self.duplicate_btn, self.group_btn, self.ungroup_btn, self.align_btn,
-                        self.outline_btn, self.spin_btn, self.lift_btn, self.mirror_btn,
-                        self.drop_btn, self.reference_btn)
+                        self.outline_btn, self.spin_btn, self.lift_btn, self.join_btn,
+                        self.unjoin_btn, self.mirror_btn, self.drop_btn, self.reference_btn)
         for w in self.actions:
             lay.addWidget(w)
         lay.addStretch(1)
         outer.addWidget(self.compact_btn)          # the right end, beside both rows
-        for w in (self.tip, self.numbers_btn, self.keep_btn, self.snap_label, self.snap,
-                  self.sizes, self.done_btn):
+        for w in (*self.kind_btns.values(), self.tip, self.numbers_btn, self.keep_btn,
+                  self.snap_label, self.snap, self.sizes, self.done_btn):
             tools.addWidget(w)
         tools.addStretch(1)
         self.compact = None
@@ -510,7 +551,7 @@ class ActionBar(QtWidgets.QFrame):
         if compact == self.compact:
             return
         self.compact = compact
-        for b in self.actions + (self.keep_btn,):
+        for b in self.actions + (self.keep_btn, *self.kind_btns.values()):
             compact_button(b, compact)
         self.compact_btn.setText("\u00bb" if compact else "\u00ab")
         self.compact_btn.setToolTip("Show the names on the buttons" if compact
@@ -568,6 +609,7 @@ class Controller(QtCore.QObject):
         self.offset = QtCore.QPoint()   # where the grip has moved the bar from its spot
         self._offset_at_press = QtCore.QPoint()
         self._offset_for = None         # the shape that offset was made for
+        self.join_kind = joints.STICK   # the kind Join starts with: the last one used
         self.timer = QtCore.QTimer(self)
         self.timer.timeout.connect(self._tick)
         self.timer.start(100)
@@ -642,6 +684,10 @@ class Controller(QtCore.QObject):
             self.bar.outline_btn.clicked.connect(self.start_outline)
             self.bar.spin_btn.clicked.connect(self.start_spin)
             self.bar.lift_btn.clicked.connect(lambda: build.lift(self.obj))
+            self.bar.join_btn.clicked.connect(self.start_join)
+            self.bar.unjoin_btn.clicked.connect(self._unjoin_clicked)
+            for kind, b in self.bar.kind_btns.items():
+                b.clicked.connect(lambda _c=False, k=kind: self._kind_picked(k))
             self.bar.numbers_btn.toggled.connect(self._numbers_toggled)
             self.bar.done_btn.clicked.connect(self.done)
             self.bar.keep_btn.toggled.connect(resize.set_keep_shape)
@@ -681,24 +727,29 @@ class Controller(QtCore.QObject):
         bar.outline_btn.setVisible(drawn)
         bar.spin_btn.setVisible(drawn and "Spin" in offered and outline.is_lifted(self.obj))
         bar.lift_btn.setVisible(drawn and "Lift" in offered and outline.is_spun(self.obj))
-        bar.tip.setVisible(self.mode in (OUTLINE, SPINNING))
+        bar.join_btn.setVisible(one and "Join" in offered and build.can_join(self.obj))
+        bar.unjoin_btn.setVisible(idle and "Unjoin" in offered and build.can_unjoin(targets))
+        for kind, b in bar.kind_btns.items():
+            b.setVisible(self.mode == JOINING)
+            b.setChecked(kind == self.join_kind)
+        bar.tip.setVisible(self.mode in TIPPED)
         self._drop_seen = None
         self._check_drop()
         bar.numbers_btn.setVisible(self.mode == MOVING)
-        bar.snap_label.setVisible(self.mode in HANDLED)
-        bar.snap.setVisible(self.mode in HANDLED)
+        bar.snap_label.setVisible(self.mode in SNAPPED)
+        bar.snap.setVisible(self.mode in SNAPPED)
         bar.sizes.setVisible(not idle)
         bar.colour_btn.setVisible(one and "Colour" in offered)
         if one:
             bar.colour_btn.setIcon(_swatch_icon(colours.current(self.obj)))
         bar.done_btn.setVisible(not idle)
-        bar.done_btn.setText("Cancel" if self.mode == SPINNING else "Done")
+        bar.done_btn.setText("Cancel" if self.mode in CANCELLED else "Done")
         bar.keep_btn.setVisible(self.mode == RESIZING)
         bar.keep_btn.blockSignals(True)
         bar.keep_btn.setChecked(resize.keep_shape())
         bar.keep_btn.blockSignals(False)
         bar.tools_row.setVisible(not idle)
-        if self.mode in HANDLED:
+        if self.mode in SNAPPED:
             step = resize.snap_step()
             i = min(range(len(resize.SNAP_CHOICES)),
                     key=lambda n: abs(resize.SNAP_CHOICES[n] - step))
@@ -880,6 +931,66 @@ class Controller(QtCore.QObject):
         self._spin_ended()
         build.spin(obj, axis=(a, b))
 
+    # -- join -------------------------------------------------------------------
+
+    def start_join(self):
+        """Join: click a side of this shape, then the side it goes on
+        (freecad.kids.joinpick). The kind is chosen on the second row."""
+        obj = self.obj
+        if obj is None or not build.can_join(obj):
+            return
+        if self.mode == MOVING:
+            self.done()
+        if self.mode in HANDLED:
+            self.end_resize()
+        from freecad.kids import joinpick
+        self.handles = joinpick.JoinPicker(
+            self.join_kind, on_done=self._join_picked, on_hint=self._join_hint,
+            on_stop=self._join_ended)
+        self.mode = JOINING
+        self._set_numbers([])
+        self._update()
+        self._join_hint(self.handles.hint())
+
+    def _kind_picked(self, kind):
+        self.join_kind = kind
+        if self.mode == JOINING and self.handles is not None:
+            self.handles.set_kind(kind)
+
+    def _join_hint(self, text):
+        if self.bar is not None and self.mode == JOINING:
+            self.bar.tip.setText(text)
+            self.bar.fit()
+
+    def _join_ended(self):
+        self.handles = None
+        self.mode = IDLE
+        if self.bar is not None:
+            self.bar.tip.setText(OUTLINE_TIP)
+        self.sync()
+
+    def _join_picked(self, pick):
+        """Both sides are clicked: join them (one undo step), or say why not."""
+        try:
+            build.join(pick.mover, pick.mover_face, pick.target, pick.target_face,
+                       pick.kind, pick.direction)
+        except joints.JoinError as exc:
+            if self.handles is not None:
+                self.handles.refuse(str(exc))
+            return
+        except Exception as exc:
+            FreeCAD.Console.PrintError("Kids join: %r\n" % (exc,))
+            if self.handles is not None:
+                self.handles.refuse("That didn't work. Try other sides.")
+            return
+        if self.handles is not None:
+            self.handles.remove()
+        self._join_ended()
+
+    def _unjoin_clicked(self):
+        build.unjoin(self._targets())
+        self._update()
+
     def _outline_changed(self):
         if self.bar is not None and self.handles is not None:
             message = getattr(self.handles, "message", None)
@@ -981,7 +1092,7 @@ class Controller(QtCore.QObject):
     def _typed(self, field):
         if self.mode == IDLE or self.bar is None or field.key not in self.bar.fields:
             return
-        self.bar.tip.setVisible(self.mode in (OUTLINE, SPINNING))   # an old "why not" is done with
+        self.bar.tip.setVisible(self.mode in TIPPED)   # an old "why not" is done with
         if field.number.text:
             self._typed_words(field)
             return
@@ -1127,7 +1238,7 @@ class Controller(QtCore.QObject):
         if self.handles is not None:
             self.handles.remove()
             self.handles = None
-        if self.mode == SPINNING and self.bar is not None:
+        if self.mode in CANCELLED and self.bar is not None:
             self.bar.tip.setText(OUTLINE_TIP)
         self.mode = IDLE
 

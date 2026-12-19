@@ -1,17 +1,18 @@
 """Building actions, shared by the action bar and the toolbar commands.
 
-Hole, Group, Ungroup, Duplicate, Drop, Mirror, Align, Spin and Lift: each is
+Hole, Group, Ungroup, Duplicate, Drop, Mirror, Align, Spin, Lift, Join and
+Unjoin: each is
 one undo step, keeps the view in step (a hole looks see-through, a copy keeps
 its colour, parts come back into view when a group is split) and leaves the
 result selected, so the action bar follows it. The document work itself is in
-roles, placement, mirror, align and outline (GUI-free).
+roles, placement, mirror, align, outline and joints (GUI-free).
 """
 import contextlib
 
 import FreeCAD
 import FreeCADGui
 
-from freecad.kids import align, mirror, outline, placement, reference, roles
+from freecad.kids import align, joints, mirror, outline, placement, reference, roles
 
 HOLE_TRANSPARENCY = 70      # percent: a hole is a ghost of a shape, never colour alone
 
@@ -234,6 +235,38 @@ def duplicate(objects):
             copies.append(copy)
     _select(copies)
     return copies
+
+
+def can_join(obj):
+    """A shape that can be joined to another (level 4): solid, not a hole."""
+    return (obj is not None and not reference.is_reference(obj)
+            and not joints.is_assembly(obj) and joints.why_not(obj) is None)
+
+
+def join(mover, mover_face, target, target_face, kind, direction=None):
+    """Put ``mover`` (and what is joined to it) on ``target``, face to face,
+    joined as ``kind`` (joints.KINDS). Raises joints.JoinError with a child's
+    reason, and then nothing has changed. Returns the joint."""
+    doc = target.Document
+    with _step(doc, "Join"):
+        joint = joints.join(target, target_face, mover, mover_face, kind, direction)
+    _select([mover])
+    return joint
+
+
+def can_unjoin(objects):
+    return any(joints.is_joined(o) for o in objects)
+
+
+def unjoin(objects):
+    """Take each shape off everything it is joined to. It stays where it is."""
+    objects = [o for o in objects if joints.is_joined(o)]
+    if not objects:
+        return
+    with _step(objects[0].Document, "Unjoin"):
+        for obj in objects:
+            joints.forget(obj)
+    _select(objects)
 
 
 def add_reference(doc=None, key=None):

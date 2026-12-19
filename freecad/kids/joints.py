@@ -182,16 +182,24 @@ def _solid(obj):
         return False
 
 
+def why_not(obj):
+    """Why this one shape cannot be joined to anything, or None."""
+    if not _solid(obj):
+        return "Only solid shapes can be joined."
+    if roles.role_of(obj) == roles.HOLE:
+        return "A hole can't be joined. Make it solid first."
+    return None
+
+
 def problem(a, b, kind=STICK):
     """Why ``a`` and ``b`` cannot be joined, in a child's words, or None."""
     if kind not in KINDS:
         return "That is not a way to join shapes."
     if a is None or b is None or a == b:
         return "Pick two different shapes."
-    if not (_solid(a) and _solid(b)):
-        return "Only solid shapes can be joined."
-    if roles.role_of(a) == roles.HOLE or roles.role_of(b) == roles.HOLE:
-        return "A hole can't be joined. Make it solid first."
+    why = why_not(a) or why_not(b)
+    if why:
+        return why
     if b in cluster(a):
         return "These are already joined."
     asm_a, asm_b = assembly_of(a), assembly_of(b)
@@ -210,6 +218,24 @@ def _make_assembly(doc):
     asm.setEditorMode(KIDS_PROP, 2)
     asm.newObject(JOINT_GROUP_TYPE, "Joints")
     return asm
+
+
+def dress(doc):
+    """With a GUI, give joints and grounds the stock view providers, as the
+    Assembly workbench's own commands do: its markers (a padlock on what
+    stays still, a joint's frame) and its editing, in kids mode and out.
+    Without a GUI (or for objects already dressed) nothing changes."""
+    if not App.GuiUp:
+        return
+    jo = _joint_object()
+    for obj in doc.Objects:
+        vo = getattr(obj, "ViewObject", None)
+        if vo is None or getattr(vo, "Proxy", None) is not None:
+            continue
+        if is_joint(obj):
+            jo.ViewProviderJoint(vo)
+        elif is_ground(obj):
+            jo.ViewProviderGroundedJoint(vo)
 
 
 def _ground(obj, asm):
@@ -297,6 +323,7 @@ def join(a, face_a, b, face_b, kind=STICK, direction=None):
         joint.Offset2 = _FLIP.multiply(offset)
         if asm.solve() != 0:
             raise JoinError("They won't fit together that way.")
+    dress(doc)
     doc.recompute()
     return joint
 
@@ -372,6 +399,7 @@ def unjoin(joint):
         _tidy(asm)
         if doc.getObject(name) is not None:
             asm.solve()
+    dress(doc)
     doc.recompute()
 
 
@@ -390,5 +418,6 @@ def forget(obj):
         _tidy(asm)
         if doc.getObject(name) is not None:
             asm.solve()
+    dress(doc)
     doc.recompute()
     return len(gone)
