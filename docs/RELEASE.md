@@ -46,6 +46,15 @@ There is nothing to build: the addon is plain Python and resources.
    .venv/Scripts/python -m pytest tests -q
    ```
 
+   To run CI's Linux checks first (ruff and the tests against conda-forge's
+   FreeCAD) on the working tree, from Windows:
+
+   ```powershell
+   wsl -d Ubuntu-24.04 -- bash /mnt/e/Users/jashreve/git/freecad-kids/tools/ci_linux.sh
+   ```
+
+   The first run builds its environment in `~/fck-ci` in WSL (1-2 GB).
+
    Probe anything GUI-facing that changed in the real FreeCAD GUI, with a
    scratch profile (`-u`/`-s` copies of `user.cfg`/`system.cfg`).
 2. If `freecad.kids.lessons.build` changed, regenerate the lesson files:

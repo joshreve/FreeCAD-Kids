@@ -828,5 +828,7 @@ OrcaSlicer extruder check is on hold while the user tests.
 - CI: the original `freecad/freecad:weekly-builds` container does not exist; the test job now uses
   conda-forge FreeCAD via `mamba-org/setup-micromamba`, with `FREECAD_BIN=$CONDA_PREFIX/lib`. ruff is
   pinned (0.17.7): an unpinned newer ruff failed lint with no code change.
+- `tools/ci_linux.sh` runs CI's checks in WSL (Ubuntu-24.04) on the working tree; the user runs it (auto mode
+  blocks the download and install it needs). Keep its ruff pin in step with ci.yml.
 - `gh` is not installed here: GitHub releases are made in the web UI. CI results can be read
   without auth from `api.github.com/repos/joshreve/FreeCAD-Kids/actions/runs`.
