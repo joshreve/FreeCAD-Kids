@@ -1,0 +1,337 @@
+"""Level 4, Build: joining shapes with stock Assembly joints (freecad.kids.joints)."""
+import FreeCAD
+import pytest
+
+from freecad.kids import joints, roles, tiers
+
+V = FreeCAD.Vector
+UP, DOWN = V(0, 0, 1), V(0, 0, -1)
+
+
+def box(doc, name, size=(10, 10, 10), at=(0, 0, 0), turn=0):
+    b = doc.addObject("Part::Box", name)
+    b.Length, b.Width, b.Height = size
+    b.Placement = FreeCAD.Placement(V(*at), FreeCAD.Rotation(turn, 0, 0))
+    doc.recompute()
+    return b
+
+
+def face(obj, normal):
+    """The face of obj whose outward normal (world) is ``normal``."""
+    for i, f in enumerate(obj.Shape.Faces, 1):
+        if f.normalAt(0, 0).isEqual(normal, 1e-6):
+            return "Face%d" % i
+    raise AssertionError("no face facing %s" % normal)
+
+
+def stick_on_top(a, b, kind=joints.STICK, **kw):
+    return joints.join(a, face(a, UP), b, face(b, DOWN), kind, **kw)
+
+
+def solved(doc):
+    asm = doc.getObject("Assembly")
+    return asm.solve() == 0 and all(o.isValid() for o in doc.Objects)
+
+
+def centre(obj):
+    return obj.Shape.BoundBox.Center
+
+
+# --- joining ----------------------------------------------------------------
+
+def test_stick_puts_the_second_shape_face_to_face_on_the_first(doc):
+    base = box(doc, "Base", (40, 20, 5))
+    lid = box(doc, "Lid", at=(100, 50, 0), turn=30)
+    joint = stick_on_top(base, lid)
+
+    assert joint.JointType == "Fixed" and joint.Name.startswith("Fixed")
+    assert lid.Shape.BoundBox.ZMin == pytest.approx(5.0, abs=1e-6)
+    # Face centre on face centre.
+    assert (centre(lid).x, centre(lid).y) == pytest.approx((20, 10), abs=1e-6)
+    assert base.Placement.Base == V(0, 0, 0)          # the first one stays put
+    assert solved(doc)
+
+
+def test_each_kind_is_its_stock_joint(doc):
+    base = box(doc, "Base", (100, 100, 5))
+    made = {}
+    for i, kind in enumerate(joints.KINDS):
+        top = box(doc, kind, at=(200 + 20 * i, 0, 0))
+        made[kind] = stick_on_top(base, top, kind)
+    assert {k: j.JointType for k, j in made.items()} == {
+        "Stick": "Fixed", "Hinge": "Revolute", "Slide": "Slider", "Ball": "Ball"}
+    assert {joints.kind_of(j) for j in made.values()} == set(joints.KINDS)
+
+
+def test_the_file_is_an_ordinary_assembly(doc):
+    base = box(doc, "Base")
+    lid = box(doc, "Lid", at=(30, 0, 0))
+    stick_on_top(base, lid)
+    asm = doc.getObject("Assembly")
+    assert asm.TypeId == "Assembly::AssemblyObject"
+    group = joints.joint_group(asm)
+    assert group.TypeId == "Assembly::JointGroup" and group.Name == "Joints"
+    assert {o.Name for o in joints.parts(asm)} == {"Base", "Lid"}
+    assert sorted(type(o.Proxy).__name__ for o in group.Group) == ["GroundedJoint", "Joint"]
+    # The kids mark is hidden, like KidsRole.
+    assert asm.getEditorMode(joints.KIDS_PROP) == ["Hidden"]
+    # The child sees the two shapes, never the assembly or its joints.
+    assert {o.Name for o in tiers.visible(doc)} == {"Base", "Lid"}
+    assert all(tiers.classify(o) == tiers.SCAFFOLDING for o in [asm, group, *group.Group])
+
+
+def test_a_hinged_part_turns_and_stays_turned(doc):
+    base = box(doc, "Base", (40, 40, 5))
+    wheel = doc.addObject("Part::Cylinder", "Wheel")
+    wheel.Radius, wheel.Height = 8, 3
+    wheel.Placement.Base = V(80, 0, 0)
+    doc.recompute()
+    joints.join(base, face(base, UP), wheel, face(wheel, DOWN), joints.HINGE)
+    asm = doc.getObject("Assembly")
+    axis_point = V(20, 20, 5)
+    turn = FreeCAD.Placement(V(), FreeCAD.Rotation(UP, 35), axis_point)
+    wheel.Placement = turn.multiply(wheel.Placement)
+    assert asm.solve() == 0
+    assert wheel.Placement.Rotation.Angle == pytest.approx(35 * 3.141592653589793 / 180, abs=1e-6)
+    # Lifting it off is undone by the solver.
+    wheel.Placement.Base = wheel.Placement.Base + V(0, 0, 7)
+    assert asm.solve() == 0
+    assert wheel.Shape.BoundBox.ZMin == pytest.approx(5.0, abs=1e-6)
+
+
+@pytest.mark.parametrize("direction", [(1, 0, 0), (0, 1, 0), (1, 1, 0)])
+def test_a_slide_slides_along_its_direction_only(doc, direction):
+    track = box(doc, "Track", (80, 80, 5), at=(3, 4, 0), turn=20)
+    car = box(doc, "Car", (10, 8, 6), at=(150, 60, 0))
+    stick_on_top(track, car, joints.SLIDE, direction=direction)
+    asm = doc.getObject("Assembly")
+    d = V(*direction).normalize()
+    across = UP.cross(d)
+    start = car.Placement.Base
+    car.Placement.Base = start + d * 9 + across * 5 + UP * 4
+    assert asm.solve() == 0
+    moved = car.Placement.Base - start
+    assert (moved.dot(d), moved.dot(across), moved.z) == pytest.approx((9, 0, 0), abs=1e-6)
+    assert car.Shape.BoundBox.ZMin == pytest.approx(5.0, abs=1e-6)
+
+
+def test_a_ball_turns_any_way_about_its_centre(doc):
+    base = box(doc, "Base", (40, 40, 5))
+    arm = box(doc, "Arm", (4, 4, 20), at=(80, 0, 0))
+    stick_on_top(base, arm, joints.BALL)
+    asm = doc.getObject("Assembly")
+    pivot = V(20, 20, 5)
+    tilt = FreeCAD.Placement(V(), FreeCAD.Rotation(V(1, 1, 0), 30), pivot)
+    arm.Placement = tilt.multiply(arm.Placement)
+    expected = arm.Placement.copy()
+    assert asm.solve() == 0
+    assert arm.Placement.isSame(expected, 1e-6)
+    arm.Placement.Base = arm.Placement.Base + V(5, 0, 0)    # pulled off: back in its socket
+    assert asm.solve() == 0
+    assert arm.Placement.multVec(V(2, 2, 0)).isEqual(pivot, 1e-6)
+
+
+def test_the_faces_picked_always_touch(doc):
+    """Assembly lines up the faces' own frames; facing the same way would sink
+    the second shape into the first. Picking a cylinder's top puts it on upside down."""
+    base = box(doc, "Base", (40, 40, 5))
+    wheel = doc.addObject("Part::Cylinder", "Wheel")
+    wheel.Radius, wheel.Height = 8, 3
+    wheel.Placement.Base = V(80, 0, 0)
+    doc.recompute()
+    top = face(wheel, UP)
+    joints.join(base, face(base, UP), wheel, top, joints.HINGE)
+    assert wheel.Shape.BoundBox.ZMin == pytest.approx(5.0, abs=1e-6)
+    assert wheel.Shape.getElement(top).CenterOfMass.z == pytest.approx(5.0, abs=1e-6)
+    side = box(doc, "Side", at=(-80, 0, 0))
+    joints.join(base, face(base, V(1, 0, 0)), side, face(side, V(1, 0, 0)))
+    assert side.Shape.BoundBox.XMin == pytest.approx(40.0, abs=1e-6)
+    assert solved(doc)
+
+
+# --- clusters, pieces and grounds --------------------------------------------
+
+def _names(objs):
+    return {o.Name for o in objs}
+
+
+def test_clusters_pieces_and_one_ground_each(doc):
+    car = box(doc, "Car", (40, 20, 5))
+    roof = box(doc, "Roof", (20, 20, 5), at=(100, 0, 0))
+    flag = box(doc, "Flag", (2, 2, 10), at=(200, 0, 0))
+    stick_on_top(car, roof)
+    stick_on_top(roof, flag, joints.HINGE)
+    assert _names(joints.cluster(car)) == {"Car", "Roof", "Flag"}
+    assert _names(joints.piece(car)) == {"Car", "Roof"}
+    assert _names(joints.piece(flag)) == {"Flag"}
+    grounds = [o for o in doc.Objects if joints.is_ground(o)]
+    assert [g.ObjectToGround.Name for g in grounds] == ["Car"]
+    assert solved(doc)
+
+
+def test_joining_two_clusters_moves_the_second_whole_and_keeps_one_ground(doc):
+    a = box(doc, "A", (40, 40, 5))
+    b = box(doc, "B", at=(100, 0, 0))
+    c = box(doc, "C", (30, 30, 5), at=(-100, 0, 0))
+    d = box(doc, "D", at=(-100, 100, 0))
+    stick_on_top(a, b)
+    stick_on_top(c, d)
+    gap = d.Placement.Base - c.Placement.Base
+    joints.join(b, face(b, UP), c, face(c, DOWN))      # C (and D with it) onto B
+    assert c.Shape.BoundBox.ZMin == pytest.approx(15.0, abs=1e-6)
+    assert (d.Placement.Base - c.Placement.Base).isEqual(gap, 1e-6)
+    assert [g.ObjectToGround.Name for g in doc.Objects if joints.is_ground(g)] == ["A"]
+    assert solved(doc)
+
+
+@pytest.mark.parametrize("case", ["same", "hole", "joined", "kind"])
+def test_refusals_say_why(doc, case):
+    a = box(doc, "A")
+    b = box(doc, "B", at=(30, 0, 0))
+    kind = joints.STICK
+    if case == "same":
+        b = a
+    elif case == "hole":
+        roles.ensure_role(b, roles.HOLE)
+    elif case == "joined":
+        stick_on_top(a, b)
+    else:
+        kind = "Glue"
+    before = len(doc.Objects)
+    with pytest.raises(joints.JoinError) as why:
+        joints.join(a, "Face6", b, "Face5", kind)
+    assert str(why.value)[0].isupper() and str(why.value).endswith(".")
+    assert len(doc.Objects) == before
+
+
+# --- taking joints away -------------------------------------------------------
+
+def test_the_last_unjoin_dissolves_the_assembly(doc):
+    base = box(doc, "Base", (40, 20, 5))
+    lid = box(doc, "Lid", at=(100, 50, 0))
+    before = _names(doc.Objects)
+    joint = stick_on_top(base, lid)
+    where = lid.Placement.copy()
+    joints.unjoin(joint)
+    assert _names(doc.Objects) == before               # nothing left behind
+    assert lid.Placement.isSame(where, 1e-9)           # stays where it was joined
+    assert all(not o.InList for o in (base, lid))
+
+
+def test_unjoining_the_middle_splits_into_grounded_clusters(doc):
+    a = box(doc, "A", (40, 40, 5))
+    b = box(doc, "B", at=(100, 0, 0))
+    c = box(doc, "C", at=(200, 0, 0))
+    stick_on_top(a, b)
+    middle = stick_on_top(b, c, joints.HINGE)
+    joints.join(c, face(c, V(1, 0, 0)), box(doc, "D", at=(300, 0, 0)), "Face1")
+    joints.unjoin(middle)
+    assert _names(joints.cluster(a)) == {"A", "B"}
+    assert _names(joints.cluster(c)) == {"C", "D"}
+    grounded = sorted(g.ObjectToGround.Name for g in doc.Objects if joints.is_ground(g))
+    assert len(grounded) == 2 and "A" in grounded and grounded[1] in ("C", "D")
+    assert solved(doc)
+
+
+def test_a_lone_shape_leaves_the_assembly(doc):
+    a = box(doc, "A", (40, 40, 5))
+    b = box(doc, "B", at=(100, 0, 0))
+    c = box(doc, "C", at=(200, 0, 0))
+    stick_on_top(a, b)
+    last = joints.join(b, face(b, UP), c, face(c, DOWN))
+    joints.unjoin(last)
+    asm = doc.getObject("Assembly")
+    assert _names(joints.parts(asm)) == {"A", "B"}
+    assert not c.InList and not joints.grounds_of(c)
+
+
+def test_forget_takes_every_joint_of_a_shape(doc):
+    a = box(doc, "A", (40, 40, 5))
+    b = box(doc, "B", at=(100, 0, 0))
+    stick_on_top(a, b)
+    assert joints.forget(b) == 1
+    assert doc.getObject("Assembly") is None
+    doc.removeObject("B")                              # now safe to delete
+    doc.recompute()
+    assert all(o.isValid() for o in doc.Objects)
+
+
+# --- groups, undo --------------------------------------------------------------
+
+def test_a_group_joins_whole_and_its_operands_stay_inside_it(doc):
+    base = box(doc, "Base", (40, 40, 5))
+    x = box(doc, "X")
+    y = box(doc, "Y", at=(5, 0, 0))
+    fused = roles.group(doc, [x, y])
+    fused.Placement.Base = V(80, 80, 0)
+    doc.recompute()
+    stick_on_top(base, fused)
+    asm = doc.getObject("Assembly")
+    assert _names(joints.parts(asm)) == {"Base", fused.Name}
+    assert (x.Placement.Base, y.Placement.Base) == (V(0, 0, 0), V(5, 0, 0))
+    assert fused.Shape.BoundBox.ZMin == pytest.approx(5.0, abs=1e-6)
+    assert fused.Shape.Volume == pytest.approx(1500.0)
+    assert {o.Name for o in tiers.visible(doc)} == {"Base", fused.Name}
+    joints.forget(fused)
+    assert doc.getObject("Assembly") is None
+    assert all(not any(p.TypeId == joints.ASSEMBLY_TYPE for p in o.InList) for o in (x, y, fused))
+
+
+def test_one_undo_step_takes_a_join_back(doc):
+    doc.UndoMode = 1
+    base = box(doc, "Base", (40, 20, 5))
+    lid = box(doc, "Lid", at=(100, 50, 0), turn=30)
+    before, where = _names(doc.Objects), lid.Placement.copy()
+    doc.openTransaction("Stick")
+    stick_on_top(base, lid)
+    doc.commitTransaction()
+    doc.undo()
+    doc.recompute()
+    assert _names(doc.Objects) == before
+    assert lid.Placement.isSame(where, 1e-9)
+    doc.redo()
+    doc.recompute()
+    assert lid.Shape.BoundBox.ZMin == pytest.approx(5.0, abs=1e-6)
+    assert solved(doc)
+
+
+# --- the contract: a stranger's FreeCAD -----------------------------------------
+
+READER = r'''
+import sys
+import FreeCAD
+d = FreeCAD.openDocument(sys.argv[1])
+asm = d.getObject("Assembly")
+print("KIDS", "freecad.kids" in sys.modules)
+print("TYPE", asm.TypeId)
+print("PROXIES", ",".join(sorted(type(o.Proxy).__name__ for o in d.Joints.Group)))
+print("TYPES", ",".join(sorted(o.JointType for o in d.Joints.Group if hasattr(o, "JointType"))))
+d.Wheel.Placement.Base = d.Wheel.Placement.Base + FreeCAD.Vector(0, 0, 9)
+print("SOLVE", asm.solve())
+d.recompute()
+print("ZMIN", round(d.Wheel.Shape.BoundBox.ZMin, 6))
+print("VALID", all(o.isValid() for o in d.Objects))
+'''
+
+
+def test_a_joined_file_is_a_working_assembly_without_kids(doc, run_isolated, tmp_path):
+    base = box(doc, "Base", (40, 40, 5))
+    lid = box(doc, "Lid", at=(100, 0, 0))
+    wheel = doc.addObject("Part::Cylinder", "Wheel")
+    wheel.Radius, wheel.Height = 8, 3
+    wheel.Placement.Base = V(-80, 0, 0)
+    doc.recompute()
+    stick_on_top(base, lid)
+    joints.join(base, face(base, V(0, -1, 0)), wheel, "Face3", joints.HINGE)
+    path = tmp_path / "joined.FCStd"
+    doc.saveAs(str(path))
+    zmin = round(wheel.Shape.BoundBox.ZMin, 6)
+
+    out = dict(line.split(" ", 1) for line in run_isolated(READER, path).strip().splitlines())
+    assert out["KIDS"] == "False"
+    assert out["TYPE"] == "Assembly::AssemblyObject"
+    assert out["PROXIES"] == "GroundedJoint,Joint,Joint"
+    assert out["TYPES"] == "Fixed,Revolute"
+    assert out["SOLVE"] == "0"                         # the hinge pulls it back
+    assert float(out["ZMIN"]) == pytest.approx(zmin, abs=1e-6)
+    assert out["VALID"] == "True"

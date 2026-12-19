@@ -1,0 +1,394 @@
+"""Joining shapes, level 4 (Build): stock Assembly joints. GUI-free.
+
+A child joins two shapes face to face: **Stick** (Fixed), **Hinge**
+(Revolute), **Slide** (Slider) or **Ball**. What lands in the file is an
+ordinary assembly, the tree a FreeCAD Assembly user builds by hand:
+
+- one ``Assembly::AssemblyObject`` (named Assembly), made on the first join,
+  so a file nobody joins anything in stays exactly as levels 1-3 write it;
+- the joined shapes inside it as they are (FreeCAD's own Assembly tests put a
+  ``Part::Box`` straight in an assembly: no Body or Part around each);
+- a ``Joints`` group of stock joints, ``JointObject.Joint`` and
+  ``JointObject.GroundedJoint`` proxies on ``App::FeaturePython``, named by
+  their type (Fixed, Revolute, Slider, Ball).
+
+Rules kept here, so the solver always has one answer:
+
+- A **cluster** is the shapes joined to each other by any joints. Each has
+  exactly one grounded shape: the solver keeps it still and fits the rest.
+- Joining moves the second shape (and everything joined to it) to the first:
+  its cluster's ground is dropped, the first's kept or made.
+- A **piece** is the shapes stuck together by Fixed joints only: what prints
+  as one solid (see printing).
+- When the last joint goes, a kids-made assembly dissolves again: its shapes
+  go back to the top of the document where they were, and the assembly, its
+  origin and its joint group are deleted.
+
+The kids-made assembly carries a hidden ``KidsAssembly`` property, like
+``KidsRole``: a hand-made assembly is never dissolved.
+
+Measured on 26.3.0 and 1.1.1 (see CONTEXT.md, A6): ``setJointConnectors``
+places the second shape face to face; a Slider slides along the joint
+frames' z axis, which is the face normal, so Slide turns both frames by the
+same offset to put that axis in the face.
+"""
+import math
+
+import FreeCAD as App
+
+from freecad.kids import roles
+
+STICK, HINGE, SLIDE, BALL = "Stick", "Hinge", "Slide", "Ball"
+KINDS = (STICK, HINGE, SLIDE, BALL)
+#: A child's word -> the stock joint type.
+JOINT_TYPES = {STICK: "Fixed", HINGE: "Revolute", SLIDE: "Slider", BALL: "Ball"}
+KIND_OF = {t: k for k, t in JOINT_TYPES.items()}
+
+ASSEMBLY_TYPE = "Assembly::AssemblyObject"
+JOINT_GROUP_TYPE = "Assembly::JointGroup"
+KIDS_PROP = "KidsAssembly"
+_GROUP = "Kids"
+
+
+class JoinError(ValueError):
+    """A join a child asked for that cannot be made; the text says why."""
+
+
+def _joint_object():
+    # Imported late: only a document that joins something needs the Assembly
+    # workbench's Python, and importing it costs time at start-up.
+    import JointObject
+    return JointObject
+
+
+# --- reading ----------------------------------------------------------------
+
+def is_assembly(obj):
+    return obj is not None and obj.TypeId == ASSEMBLY_TYPE
+
+
+def is_ground(obj):
+    """A stock GroundedJoint: holds one shape still."""
+    return obj.TypeId == "App::FeaturePython" and "ObjectToGround" in obj.PropertiesList
+
+
+def is_joint(obj):
+    """A stock joint between two shapes (not a ground)."""
+    return (obj.TypeId == "App::FeaturePython" and "JointType" in obj.PropertiesList
+            and "Reference2" in obj.PropertiesList)
+
+
+def assembly_of(obj):
+    """The assembly a shape sits in, or None."""
+    for parent in obj.InList:
+        if is_assembly(parent) and obj in parent.Group:
+            return parent
+    return None
+
+
+def is_kids_assembly(asm):
+    return is_assembly(asm) and KIDS_PROP in asm.PropertiesList
+
+
+def kids_assembly(doc):
+    """The document's kids-made assembly, or None: every join uses the one."""
+    for obj in doc.Objects:
+        if is_kids_assembly(obj):
+            return obj
+    return None
+
+
+def joint_group(asm):
+    for obj in asm.Group:
+        if obj.TypeId == JOINT_GROUP_TYPE:
+            return obj
+    return None
+
+
+def _all(doc, test):
+    return [o for o in doc.Objects if test(o)]
+
+
+def joints(doc):
+    """Every joint between two shapes in the document."""
+    return _all(doc, is_joint)
+
+
+def parts(asm):
+    """The shapes in an assembly, outermost only: a group's operands sit in it
+    too (adding a group pulls them in) but are not shapes of their own."""
+    inside = [o for o in asm.Group if _solid(o)]
+    return [o for o in inside if not any(p in inside for p in o.InList)]
+
+
+def parts_of(joint):
+    """The two shapes a joint connects (either may be None if it is broken)."""
+    # Both 26.3 and 1.1.1 store a reference as (moving part, [element, ...]).
+    out = []
+    for ref in (joint.Reference1, joint.Reference2):
+        out.append(ref[0] if ref and len(ref) == 2 else None)
+    return tuple(out)
+
+
+def kind_of(joint):
+    """Stick, Hinge, Slide or Ball; None for a type kids mode does not make."""
+    return KIND_OF.get(joint.JointType)
+
+
+def joints_of(obj):
+    """The joints touching a shape."""
+    return [j for j in joints(obj.Document) if obj in parts_of(j)]
+
+
+def grounds_of(obj):
+    return [g for g in _all(obj.Document, is_ground) if g.ObjectToGround == obj]
+
+
+def is_joined(obj):
+    return bool(joints_of(obj))
+
+
+def _connected(obj, keep):
+    seen, todo = {obj.Name: obj}, [obj]
+    every = [j for j in joints(obj.Document) if not getattr(j, "Suppressed", False) and keep(j)]
+    while todo:
+        here = todo.pop()
+        for j in every:
+            a, b = parts_of(j)
+            if here in (a, b):
+                for other in (a, b):
+                    if other is not None and other.Name not in seen:
+                        seen[other.Name] = other
+                        todo.append(other)
+    return list(seen.values())
+
+
+def cluster(obj):
+    """The shapes joined to this one by any joints, itself included."""
+    return _connected(obj, lambda j: True)
+
+
+def piece(obj):
+    """The shapes stuck to this one (Fixed joints only): one solid to print."""
+    return _connected(obj, lambda j: j.JointType == "Fixed")
+
+
+# --- checking ---------------------------------------------------------------
+
+def _solid(obj):
+    try:
+        return bool(obj.Shape.Solids)
+    except Exception:
+        return False
+
+
+def problem(a, b, kind=STICK):
+    """Why ``a`` and ``b`` cannot be joined, in a child's words, or None."""
+    if kind not in KINDS:
+        return "That is not a way to join shapes."
+    if a is None or b is None or a == b:
+        return "Pick two different shapes."
+    if not (_solid(a) and _solid(b)):
+        return "Only solid shapes can be joined."
+    if roles.role_of(a) == roles.HOLE or roles.role_of(b) == roles.HOLE:
+        return "A hole can't be joined. Make it solid first."
+    if b in cluster(a):
+        return "These are already joined."
+    asm_a, asm_b = assembly_of(a), assembly_of(b)
+    if asm_a is not None and asm_b is not None and asm_a != asm_b:
+        return "These are in two different assemblies."
+    return None
+
+
+# --- changing ---------------------------------------------------------------
+
+def _make_assembly(doc):
+    asm = doc.addObject(ASSEMBLY_TYPE, "Assembly")
+    asm.addProperty("App::PropertyBool", KIDS_PROP, _GROUP,
+                    "Made by kids mode: dissolves when nothing in it is joined")
+    setattr(asm, KIDS_PROP, True)
+    asm.setEditorMode(KIDS_PROP, 2)
+    asm.newObject(JOINT_GROUP_TYPE, "Joints")
+    return asm
+
+
+def _ground(obj, asm):
+    group = joint_group(asm)
+    g = group.newObject("App::FeaturePython", "GroundedJoint")
+    _joint_object().GroundedJoint(g, obj)
+    return g
+
+
+def _slide_offset(joint, a, direction):
+    """The offset that turns the slide axis from the face normal into the face,
+    pointing along ``direction`` (a world vector) as near as the face allows."""
+    frame = a.getGlobalPlacement().multiply(joint.Placement1)
+    local = frame.Rotation.inverted().multVec(App.Vector(*direction))
+    angle = math.degrees(math.atan2(local.y, local.x))
+    turn = App.Rotation(App.Vector(0, 0, 1), angle).multiply(App.Rotation(App.Vector(0, 1, 0), 90))
+    return App.Placement(App.Vector(), turn)
+
+
+_FLIP = App.Placement(App.Vector(), App.Rotation(App.Vector(1, 0, 0), 180))
+
+
+def _outward(obj, name):
+    """A flat face's outward normal in the world, or None for a curved face."""
+    try:
+        face = obj.Shape.getElement(name)
+    except Exception:
+        return None
+    if face.Surface.TypeId != "Part::GeomPlane":
+        return None
+    u, v = face.Surface.parameter(face.CenterOfMass)
+    return face.normalAt(u, v)
+
+
+def join(a, face_a, b, face_b, kind=STICK, direction=None):
+    """Join ``b`` to ``a``, face to face, and return the joint.
+
+    ``b`` (with everything already joined to it) moves to ``a``. ``direction``
+    is the way a Slide slides, a world vector along ``a``'s face; without one
+    it slides along the face's own x. Raises ``JoinError`` with a child's
+    reason when it cannot be done; the caller's transaction then undoes any
+    half-made change.
+    """
+    why = problem(a, b, kind)
+    if why:
+        raise JoinError(why)
+    doc = a.Document
+    asm = assembly_of(a) or assembly_of(b) or kids_assembly(doc) or _make_assembly(doc)
+    for obj in (a, b):
+        if assembly_of(obj) is None:
+            asm.addObject(obj)
+
+    # One ground per cluster: b's cluster gives its up, a's keeps or gets one.
+    moving = cluster(b)
+    for part in moving:
+        for g in grounds_of(part):
+            doc.removeObject(g.Name)
+    if not any(grounds_of(part) for part in cluster(a)):
+        _ground(a, asm)
+
+    jo = _joint_object()
+    joint = joint_group(asm).newObject("App::FeaturePython", JOINT_TYPES[kind])
+    jo.Joint(joint, jo.JointTypes.index(JOINT_TYPES[kind]))
+    joint.Proxy.setJointConnectors(joint, [[a, [face_a, face_a]], [b, [face_b, face_b]]])
+    offset = App.Placement()
+    if kind == SLIDE:
+        offset = _slide_offset(joint, a, direction or a.getGlobalPlacement().Rotation.multVec(
+            App.Vector(1, 0, 0)))
+        joint.Offset1 = offset
+        joint.Offset2 = offset
+    if asm.solve() != 0:
+        raise JoinError("They won't fit together that way.")
+    # The solver lines the faces' own frames up, and a flat face's frame can
+    # point either way: two faces facing the same way would put b inside a.
+    # The faces a child picks always touch, so turn b's frame round.
+    na, nb = _outward(a, face_a), _outward(b, face_b)
+    if na is not None and nb is not None and na.dot(nb) > 0:
+        # Turned over by hand first: starting half a turn away, the solver is
+        # at a dead point and leaves it where it is.
+        frame = a.getGlobalPlacement().multiply(joint.Placement1)
+        across = frame.Rotation.multVec(App.Vector(1, 0, 0))
+        over = App.Placement(App.Vector(), App.Rotation(across, 180), frame.Base)
+        for part in moving:
+            part.Placement = over.multiply(part.Placement)
+        joint.Offset2 = _FLIP.multiply(offset)
+        if asm.solve() != 0:
+            raise JoinError("They won't fit together that way.")
+    doc.recompute()
+    return joint
+
+
+def _members(asm, obj):
+    """``obj`` and what it is built from, as far as they sit in ``asm``."""
+    out = [obj]
+    for dep in obj.OutListRecursive:
+        if dep in asm.Group and not is_joint(dep) and not is_ground(dep):
+            out.append(dep)
+    return out
+
+
+def _tidy(asm):
+    """After joints went: a ground per cluster, lone shapes out, dissolve if empty."""
+    doc = asm.Document
+    shapes = parts(asm)
+    done = set()
+    for obj in shapes:
+        if obj.Name in done:
+            continue
+        group = cluster(obj)
+        done.update(o.Name for o in group)
+        grounds = [g for part in group for g in grounds_of(part)]
+        if len(group) > 1:
+            for extra in grounds[1:]:
+                doc.removeObject(extra.Name)
+            if not grounds:
+                _ground(group[0], asm)
+        else:
+            for g in grounds:
+                doc.removeObject(g.Name)
+    if not is_kids_assembly(asm):
+        return
+    if any(is_joint(o) for o in joint_group(asm).Group):
+        # Lone shapes still leave a kids assembly: they are plain shapes again.
+        for obj in shapes:
+            if len(cluster(obj)) == 1:
+                for m in _members(asm, obj):
+                    asm.removeObject(m)
+        return
+    _dissolve(asm)
+
+
+def _dissolve(asm):
+    doc = asm.Document
+    group = joint_group(asm)
+    keep = [o for o in asm.Group if o != group and not is_ground(o) and not is_joint(o)
+            and o.TypeId != "App::Origin"]
+    for o in keep:
+        asm.removeObject(o)
+    for g in list(group.Group) if group else []:
+        doc.removeObject(g.Name)
+    # Names, not objects: removing the assembly may take its origin with it.
+    origin = getattr(asm, "Origin", None)
+    names = [group.Name] if group else []
+    if origin is not None:
+        names += [f.Name for f in origin.OriginFeatures] + [origin.Name]
+    doc.removeObject(asm.Name)
+    for name in names:
+        if doc.getObject(name) is not None:
+            doc.removeObject(name)
+    doc.recompute()
+
+
+def unjoin(joint):
+    """Take one joint away; what it held stays where it is."""
+    asm = assembly_of(parts_of(joint)[0] or parts_of(joint)[1]) if any(parts_of(joint)) else None
+    doc = joint.Document
+    doc.removeObject(joint.Name)
+    if asm is not None:
+        name = asm.Name            # _tidy may dissolve it
+        _tidy(asm)
+        if doc.getObject(name) is not None:
+            asm.solve()
+    doc.recompute()
+
+
+def forget(obj):
+    """Take away every joint (and ground) of a shape, before it is deleted,
+    made a hole or grouped. Returns how many joints went."""
+    asm = assembly_of(obj)
+    gone = joints_of(obj)
+    doc = obj.Document
+    for j in gone:
+        doc.removeObject(j.Name)
+    for g in grounds_of(obj):
+        doc.removeObject(g.Name)
+    if asm is not None:
+        name = asm.Name            # _tidy may dissolve it
+        _tidy(asm)
+        if doc.getObject(name) is not None:
+            asm.solve()
+    doc.recompute()
+    return len(gone)

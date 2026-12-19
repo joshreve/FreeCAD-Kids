@@ -93,7 +93,7 @@ class KidsPreferences:
 
     def loadSettings(self):  # noqa: N802 (FreeCAD API)
         index = self.ceiling.findData(modes.ceiling() or 0)
-        if index < 0:      # a ceiling set outside this page, such as level 4
+        if index < 0:      # a ceiling set outside this page, such as level 3
             index = 0      # allows everything that ships
         self.ceiling.setCurrentIndex(index)
         self.prefer_kids.setChecked(modes.prefer_kids())

@@ -19,10 +19,21 @@ def test_every_shelf_tool_and_shape_belongs_to_a_level_that_ships():
 
 
 def test_the_picker_offers_levels_up_to_the_ceiling():
-    assert kdoc.picker_levels() == [1, 2]
+    assert kdoc.picker_levels() == [1, 2, 4]
+    assert kdoc.picker_levels(4) == [1, 2, 4]
+    assert kdoc.picker_levels(3) == [1, 2]
     assert kdoc.picker_levels(2) == [1, 2]
     assert kdoc.picker_levels(1) == [1]
-    assert kdoc.picker_levels(4) == [1, 2]
+
+
+def test_draw_and_lift_files_show_as_shapes_and_build_as_build(doc):
+    kdoc.set_level(doc, 3)
+    assert kdoc.shown_level(doc) == 2
+    assert kdoc.resolve_open_mode(doc) == (True, 2)
+    kdoc.set_level(doc, 4)
+    assert kdoc.shown_level(doc) == 4
+    assert kdoc.resolve_open_mode(doc, ceiling=3) == (True, 2)
+    assert kdoc.shown_level(doc, ceiling=1) == 1
 
 
 def test_a_document_not_yet_stamped_shows_the_level_last_picked(doc):

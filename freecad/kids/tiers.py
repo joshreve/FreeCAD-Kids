@@ -33,6 +33,13 @@ LIFTED = (
 
 NATIVE_TYPES = PRIMITIVES + GROUPS + LIFTED
 
+#: Containers whose Shape is only the shapes inside them (level 4's assembly):
+#: never a thing of their own, and never hiding what is inside.
+CONTAINER_TYPES = (
+    "Assembly::AssemblyObject",
+    "Assembly::JointGroup",
+)
+
 #: Datum and origin furniture that must never reach a child's screen.
 SCAFFOLDING_TYPES = (
     "App::Origin",
@@ -66,7 +73,7 @@ def classify(obj):
     """Return the tier of a single document object."""
     type_id = obj.TypeId
 
-    if type_id in SCAFFOLDING_TYPES or _is_body_owned_sketch(obj):
+    if type_id in SCAFFOLDING_TYPES or type_id in CONTAINER_TYPES or _is_body_owned_sketch(obj):
         return SCAFFOLDING
 
     # Origin furniture is sometimes typed loosely; catch it by provenance too.
@@ -94,7 +101,8 @@ def visible(doc):
     for obj in doc.Objects:
         if classify(obj) == SCAFFOLDING:
             continue
-        if any(_has_solid(p) for p in (getattr(obj, "InList", []) or [])):
+        if any(_has_solid(p) and p.TypeId not in CONTAINER_TYPES
+               for p in (getattr(obj, "InList", []) or [])):
             continue
         out.append(obj)
     return out

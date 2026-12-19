@@ -76,6 +76,7 @@ freecad/kids/
   resize.py     The 3D arrow size handles (Coin drawing + Qt event filter).
   colours.py    The named colour palette.
   build.py      Hole / Group / Ungroup / Duplicate for bar and toolbar (GUI side).
+  joints.py     Level 4 document side: stock Assembly joints, clusters, pieces.
   workplane.py  Floor grid layout (size, spacing, lines). GUI-free.
   grid.py       Draws the floor grid in every 3D view while Kids is on.
   actionbar.py  The floating Move / Resize / Colour / Done bar beside the selection.
@@ -92,7 +93,7 @@ freecad/kids/
 | 1 | Blocks | `Part::MultiFuse` over boxes on a lattice | Part | A3d |
 | 2 | **Shapes** | Part primitives; booleans | Part | A1, A2 |
 | 3 | Draw & Lift | real `Sketcher::SketchObject` + extrusion / revolution | Sketcher | A3a-c |
-| 4 | Build | `App::Part` + Assembly joints | Assembly | unscheduled |
+| 4 | Build | `Assembly::AssemblyObject` + stock joints | Assembly | A6, started 2026-12-19 |
 
 *Since 2026-12-17 (user decision) the picker offers Blocks and Shapes only:
 Draw & Lift is part of Shapes. Files stamped level 3 still open, shown as
@@ -135,7 +136,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **534 passing on 26.3** (2026-12-18). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **557 passing on both** (2026-12-19). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -815,6 +816,93 @@ User asks; measured with a box selected in the probe:
 (it could take over the work area); if a label ever elides, shrink the
 label to fit the shelf instead. No more size references for now. The
 OrcaSlicer extruder check is on hold while the user tests.
+
+## A6 — Build, level 4 (planned 2026-12-19)
+
+User decisions (2026-12-19): **its own level** in the picker (Blocks, Shapes,
+Build; Build is Shapes plus joining, the ceiling can stop a class at Shapes);
+joints **Stick** (Fixed), **Hinge** (Revolute), **Slide** (Slider) and **Ball**;
+moving parts are **dragged**, solver live, plus a typed angle/distance; **Print
+lays joined parts out apart**, each piece on the bed.
+
+**Probed (2026-12-19, headless, 26.3.0 and 1.1.1, same results):**
+- `doc.addObject("Assembly::AssemblyObject")` is an `App::Part` (origin +
+  datums inside), `asm.newObject("Assembly::JointGroup", "Joints")`; joints are
+  `App::FeaturePython` in it with `JointObject.Joint(obj, JointTypes.index(...))`
+  or `JointObject.GroundedJoint(obj, part)`. Types: Fixed, Revolute,
+  Cylindrical, Slider, Ball, Distance, Parallel, Perpendicular, Angle,
+  RackPinion, Screw, Gears, Belt. FreeCAD's own tests put `Part::Box` straight
+  in the assembly, so kids shapes need no Body or container of their own.
+- `joint.Proxy.setJointConnectors(joint, [[objA, [sub, sub]], [objB, [sub, sub]]])`
+  places B: a Fixed joint face-to-face puts B's face centre on A's, facing it
+  (a MultiFuse group's bottom onto a box's top: z 5.0 = 5.0). Revolute joint
+  props include Angle, AngleMin, Distance, Offset1, Offset2.
+- `asm.solve()` returns 0; every object valid. Saved and reopened in a fresh
+  process: the joints' proxies come back as the stock `GroundedJoint` / `Joint`
+  and it solves again.
+- `asm.addObject(group)` pulls a MultiFuse's hidden operands into the
+  assembly too: they must not count as loose parts (solver or kids).
+- An assembly *has* a Shape (its contents), so `tiers` would have taken it
+  for one foreign solid and hidden the child's shapes: `tiers.CONTAINER_TYPES`
+  (assembly, joint group) are scaffolding and never hide what is inside.
+  Joints and grounds have no Shape: scaffolding already.
+
+**Steps:**
+- **A6a — document side, GUI-free (`joints.py`).** *(Done 2026-12-19; see
+  below.)* Level 4 in `LEVEL_NAMES`,
+  ceiling, picker; joint actions in `ACTION_LEVELS`. The Assembly is made on
+  the first join (levels 1-3 files unchanged), and the joined shapes move in.
+  `join(a, face_a, b, face_b, kind)`: b moves to a; one grounded part per
+  connected cluster; `unjoin`; a part's joints go with it when it is deleted,
+  holed or grouped. Output contract + interchange tests both ways, both
+  FreeCADs, reopened in a separate process.
+- **A6b — joining GUI.** Bar buttons per kind; click a face on one shape, then
+  a face on the other; it snaps on (one undo step). Joint markers; Unstick.
+- **A6c — moving.** Drag a hinged part round its axis, a sliding one along
+  its line, a ball part about its centre; Move moves a whole stuck cluster;
+  typed angle/distance on the bar.
+- **A6d — other tools with joints.** Resize, Hole, Group/Ungroup,
+  Duplicate, Mirror, Align, Drop, delete: keep or drop joints soundly.
+- **A6e — Print apart.** Each rigid piece (stuck parts together) laid out
+  flat on the bed, colours kept.
+- **A6f — lesson (a car with turning wheels), tour, docs, release 0.2.0.**
+
+**A6a done (2026-12-19).** `joints.py`: `join(a, face_a, b, face_b, kind,
+direction=None)` raises `JoinError` with a child's reason (same shape, not
+solid, a hole, already joined, two assemblies, won't fit); `unjoin`,
+`forget(obj)` (before delete / hole / group); `cluster`, `piece`, `parts`,
+`parts_of`, `kind_of`, `joints_of`, `grounds_of`. One kids assembly per
+document (`kids_assembly`), marked by a hidden `KidsAssembly` bool; it
+dissolves on the last unjoin (by name: deleting the assembly deletes its
+origin too) and a shape left joined to nothing leaves it. Facts found:
+
+- **The faces a child picks must touch, and Assembly does not promise it.**
+  It lines up the faces' own frames; a flat face's frame points either way
+  (a box's bottom works, a cylinder's top joined to a top face sinks into
+  it). `join` checks the outward normals after solving; if they face the
+  same way it turns the moving side over itself (about the first frame's
+  x, through its origin) and sets `Offset2 = flip * offset`. Only setting
+  the offset does nothing: half a turn away is a dead point for the solver.
+- **Slide**: `Offset1 = Offset2 = Rz(theta) * Ry(90)` puts the slide axis in
+  the face at angle theta in the first frame: the car keeps its seat and a
+  push keeps only its part along the direction (measured at 0, 90, 45 deg
+  on a turned track).
+- A hinged part turned about its axis by hand stays turned on `solve()`; a
+  ball part keeps any tilt, and when pulled off comes back to its socket in
+  some orientation (not necessarily the one it had).
+- `asm.solve()` after joining a second, already grounded cluster is fine
+  (a ground only means "does not move while solving"), but kids drops the
+  moving cluster's ground anyway: one ground per cluster.
+- **The stranger's FreeCAD was not a stranger.** `run_isolated` imported
+  FreeCAD with the user's profile, whose `Mod` has the kids junction, and
+  FreeCAD loads addons at import: `freecad.kids` *was* importable in every
+  interchange reader. It now runs with `FREECAD_USER_HOME` set to an empty
+  folder (the user's settings are not touched either); every interchange
+  test still passes, so nothing had depended on it.
+- `doc.shipping(level, ceiling)`: a level shows as the highest that ships
+  at or below it, so a level 3 file (old Draw & Lift) still shows as
+  Shapes now that the top level is 4. The picker offers Blocks, Shapes,
+  Build; at Build the shelf and bar are Shapes' until A6b adds the joins.
 
 ## Release
 

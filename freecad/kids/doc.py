@@ -32,6 +32,7 @@ DRAW_LEVEL = 2
 LEVEL_NAMES = {
     1: "Blocks",
     2: "Shapes",
+    4: "Build",
 }
 #: The highest level kids mode shows.
 TOP_LEVEL = max(LEVEL_NAMES)
@@ -40,10 +41,19 @@ TOP_LEVEL = max(LEVEL_NAMES)
 def ceiling_choices():
     """The level-ceiling settings, in order: ``(value, text)``; 0 is no limit.
 
-    Level 4 does not ship, so it is not offered: no limit already allows it.
+    Level 3 (Draw & Lift) is part of Shapes, so it is not offered.
     """
     return [(0, "No limit")] + [
         (level, "Level %d: %s" % (level, name)) for level, name in sorted(LEVEL_NAMES.items())]
+
+
+def shipping(level, ceiling=None):
+    """The level shown for ``level`` under ``ceiling``: the highest level that
+    ships at or below both (3, Draw & Lift, shows as Shapes)."""
+    if ceiling is not None:
+        level = min(level, ceiling)
+    below = [lv for lv in LEVEL_NAMES if lv <= level]
+    return max(below) if below else min(LEVEL_NAMES)
 
 
 def _meta(doc):
@@ -105,11 +115,7 @@ def resolve_open_mode(doc, ceiling=None, prefer_kids=True):
     if not prefer_kids:
         return (False, level)
 
-    level = min(level, TOP_LEVEL)
-    if ceiling is not None:
-        level = min(level, ceiling)
-
-    return (True, level)
+    return (True, shipping(level, ceiling))
 
 
 #: What to do with the interface when a document is opened.
@@ -144,8 +150,7 @@ def open_action(doc, in_kids, ceiling=None, prefer_kids=True, override=None):
 def shown_level(doc, ceiling=None, default=DEFAULT_LEVEL):
     """The level kids mode shows for a document. One not yet stamped (a new
     one, or a regular file) shows ``default``: the level last picked."""
-    level = min((level_of(doc) if doc is not None else None) or default, TOP_LEVEL)
-    return min(level, ceiling) if ceiling is not None else level
+    return shipping((level_of(doc) if doc is not None else None) or default, ceiling)
 
 
 def stamp(doc, level=DEFAULT_LEVEL):

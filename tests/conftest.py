@@ -96,10 +96,15 @@ def run_isolated(tmp_path):
             exe = os.path.join(FREECAD_BIN, "python")
         if not os.path.exists(exe):
             exe = sys.executable
+        # A profile of its own: the user's has the addon linked into its Mod
+        # folder, which FreeCAD loads at import, and would satisfy any import.
+        home = tmp_path / "stranger-home"
+        home.mkdir(exist_ok=True)
+        env = dict(os.environ, FREECAD_USER_HOME=str(home))
         proc = subprocess.run(
             [exe, "-I", str(script), *[str(a) for a in args]],
             capture_output=True, text=True, timeout=300,
-            cwd=FREECAD_BIN,
+            cwd=FREECAD_BIN, env=env,
         )
         assert proc.returncode == 0, (
             "isolated run failed\nstdout:\n%s\nstderr:\n%s" % (proc.stdout, proc.stderr)
