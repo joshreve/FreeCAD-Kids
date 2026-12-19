@@ -15,8 +15,8 @@ top); a Qt event filter on the 3D view's GL widget catches presses on a
 handle (screen-space hit test) and consumes the whole drag, so navigation and
 selection never see it. One drag is one undo step; Esc cancels a drag.
 
-Try it: select a shape, then paste in the Python console:
-  exec(open(r"E:\\Users\\jashreve\\git\\freecad-kids\\spikes\\handles_spike.FCMacro",
+Try it: select a shape, then paste in the Python console (with your clone's path):
+  exec(open(r"<your clone>\\spikes\\handles_spike.FCMacro",
             encoding="utf-8").read())
 Paste again to remove the handles.
 """

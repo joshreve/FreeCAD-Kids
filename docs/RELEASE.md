@@ -47,10 +47,10 @@ There is nothing to build: the addon is plain Python and resources.
    ```
 
    To run CI's Linux checks first (ruff and the tests against conda-forge's
-   FreeCAD) on the working tree, from Windows:
+   FreeCAD) on the working tree, from the repository folder in PowerShell:
 
    ```powershell
-   wsl -d Ubuntu-24.04 -- bash /mnt/e/Users/jashreve/git/freecad-kids/tools/ci_linux.sh
+   wsl -d Ubuntu-24.04 -- bash tools/ci_linux.sh
    ```
 
    The first run builds its environment in `~/fck-ci` in WSL (1-2 GB).

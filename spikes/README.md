@@ -98,7 +98,7 @@ Known spike limits:
 2. In the Python console paste:
 
    ```python
-   exec(open(r"E:\Users\jashreve\git\freecad-kids\spikes\handles_spike.FCMacro", encoding="utf-8").read())
+   exec(open(r"<your clone>\spikes\handles_spike.FCMacro", encoding="utf-8").read())
    ```
 
 3. Drag the handles. The live number shows in the status bar, bottom left.

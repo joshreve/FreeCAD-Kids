@@ -1,9 +1,10 @@
 #!/bin/bash
 # Run CI's checks on Linux from WSL: ruff (pinned, as in CI) and the headless
 # tests against conda-forge's FreeCAD, on the working tree as it is now
-# (committed or not). From Windows:
+# (committed or not). From the repository folder in PowerShell (wsl starts in
+# the current folder), or from anywhere inside WSL with the path to this file:
 #
-#   wsl -d Ubuntu-24.04 -- bash /mnt/e/Users/jashreve/git/freecad-kids/tools/ci_linux.sh
+#   wsl -d Ubuntu-24.04 -- bash tools/ci_linux.sh
 #
 # Extra arguments go to pytest, e.g. `... ci_linux.sh tests/test_lessons.py -x`.
 #
