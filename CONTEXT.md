@@ -135,7 +135,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **532 passing on both** (2026-12-18). The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **534 passing on 26.3** (2026-12-18). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -815,3 +815,18 @@ User asks; measured with a box selected in the probe:
 (it could take over the work area); if a label ever elides, shrink the
 label to fit the shelf instead. No more size references for now. The
 OrcaSlicer extruder check is on hold while the user tests.
+
+## Release
+
+- Public at **https://github.com/joshreve/FreeCAD-Kids** (`origin`, `main`), created 2026-12-18.
+  GitHub's initial commit (a GPL-3.0 LICENSE) was merged with `-s ours`: the project is
+  LGPL-2.1-or-later, and `LICENSE` is now the full text (copied from FreeCAD's Addon Manager,
+  `Resources/licenses/LGPL-2.1-or-later.txt`), with the copyright notice in the README.
+- Users install from the Addon Manager (Custom repositories, branch `main`) or a release zip:
+  `docs/INSTALL.md`. Steps for a release: `docs/RELEASE.md`; `tools/release.py check|bump|zip`.
+  `.gitattributes` export-ignore keeps tests/tools/notes out of zips.
+- CI: the original `freecad/freecad:weekly-builds` container does not exist; the test job now uses
+  conda-forge FreeCAD via `mamba-org/setup-micromamba`, with `FREECAD_BIN=$CONDA_PREFIX/lib`. ruff is
+  pinned (0.17.7): an unpinned newer ruff failed lint with no code change.
+- `gh` is not installed here: GitHub releases are made in the web UI. CI results can be read
+  without auth from `api.github.com/repos/joshreve/FreeCAD-Kids/actions/runs`.

@@ -15,21 +15,26 @@ for people installing by hand.
 
 There is nothing to build: the addon is plain Python and resources.
 
-## One-time setup
+## The repository
 
-1. Create the GitHub repository (for example `freecad-kids`) and push `main`:
-
-   ```bash
-   git remote add origin https://github.com/<account>/freecad-kids.git
-   git push -u origin main
-   ```
-
-2. Replace `REPLACE_ME` with the account in `package.xml` (repository,
-   readme, bug tracker) and in `docs/INSTALL.md`. `tools/release.py check`
-   refuses to pass until this is done.
-3. The repository must be **public** for the Addon Manager to install from it.
-4. CI (`.github/workflows/ci.yml`) runs ruff and the headless tests in the
-   `freecad/freecad` container on every push and pull request.
+- **https://github.com/joshreve/FreeCAD-Kids**, branch `main`, remote
+  `origin`. It must stay **public**: the Addon Manager cannot install from a
+  private repository.
+- `package.xml` (repository, readme, bug tracker) and `docs/INSTALL.md`
+  carry its URL. If the repository ever moves, change them together;
+  `tools/release.py check` refuses a release while a `REPLACE_ME`
+  placeholder is left.
+- The licence is LGPL-2.1-or-later, like FreeCAD's: `LICENSE` is the full
+  text, unedited, so GitHub detects it; the copyright notice is in the
+  README.
+- CI (`.github/workflows/ci.yml`) runs on every push to `main`, every tag
+  and every pull request:
+  - **lint**: ruff, pinned to the version used locally. Raise the pin on
+    purpose, after fixing what a newer ruff finds.
+  - **test**: the headless tests against conda-forge's FreeCAD on Linux.
+    That is a third FreeCAD build besides the two tested locally on Windows,
+    and whichever version conda-forge has, so a failure there can be a
+    difference between builds rather than a bug.
 
 ## Each release
 
@@ -52,16 +57,17 @@ There is nothing to build: the addon is plain Python and resources.
    git commit -am "Release 0.2.0"
    ```
 
-4. Check, tag and push:
+4. Push `main` and wait for CI to pass on that commit (the Actions tab, or
+   the badge in the README). Then check, tag and push the tag:
 
    ```bash
+   git push origin main
    python tools/release.py check
    git tag -a v0.2.0 -m "freecad-kids 0.2.0"
-   git push origin main v0.2.0
+   git push origin v0.2.0
    ```
 
-5. Optional, for installing by hand: build the zip and attach it to a GitHub
-   release for the tag.
+5. Build the zip for installing by hand:
 
    ```bash
    python tools/release.py zip      # dist/freecad-kids-0.2.0.zip
@@ -70,6 +76,14 @@ There is nothing to build: the addon is plain Python and resources.
    The zip holds a single `freecad-kids/` folder, ready to extract into
    `Mod`. `.gitattributes` leaves out the tests, probes, tools and developer
    notes, as it does from GitHub's own "Download ZIP".
+6. Publish a GitHub release for the tag: on the repository page, **Releases >
+   Draft a new release**, choose the tag, title it `freecad-kids 0.2.0`,
+   write what changed for the people installing it, attach the zip, and
+   **Publish release**. With the GitHub CLI installed, the same is:
+
+   ```bash
+   gh release create v0.2.0 dist/freecad-kids-0.2.0.zip --title "freecad-kids 0.2.0" --notes-file notes.md
+   ```
 
 ## Getting listed in the Addon Manager
 

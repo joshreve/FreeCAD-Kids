@@ -1,5 +1,7 @@
 # Kids — a children's interface to FreeCAD
 
+[![CI](https://github.com/joshreve/FreeCAD-Kids/actions/workflows/ci.yml/badge.svg)](https://github.com/joshreve/FreeCAD-Kids/actions/workflows/ci.yml)
+
 A simplified interface in the spirit of [Tinkercad](https://www.tinkercad.com) and
 [Makers Empire](https://www.makersempire.com), built as an ordinary FreeCAD addon.
 
@@ -45,8 +47,15 @@ ceiling, so a teacher can pin a class to one level without touching files.
 
 ## Installing
 
-See [docs/INSTALL.md](docs/INSTALL.md): with FreeCAD's Addon Manager or from a
-zip, checking it works, setting a computer up for a child, and uninstalling.
+Needs FreeCAD 1.1 or newer. Until Kids is in FreeCAD's addon catalogue, add it to
+the Addon Manager by hand: **Edit > Preferences > Addon Manager > Custom
+repositories**, URL `https://github.com/joshreve/FreeCAD-Kids`, branch `main`.
+Then install **Kids** from **Tools > Addon manager** and restart FreeCAD. Zips for
+installing by hand are on the [Releases](https://github.com/joshreve/FreeCAD-Kids/releases)
+page.
+
+[docs/INSTALL.md](docs/INSTALL.md) has the details: both ways of installing,
+checking it works, setting a computer up for a child, and uninstalling.
 Maintainers: [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Setting a computer up for a child
@@ -63,7 +72,7 @@ Maintainers: [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Status
 
-Levels 1–3 work end to end: Blocks; a shelf of primitives, ready-made
+Version 0.1.0, the first release. Levels 1–3 work end to end: Blocks; a shelf of primitives, ready-made
 outlines and letters; Draw & Lift with curves and spinning. Every shape can
 be moved, resized, coloured, made a hole, grouped, duplicated, aligned,
 mirrored and dropped to the floor. Files open in the right mode, and the
@@ -77,7 +86,7 @@ python -m venv --system-site-packages .venv   # from FreeCAD's own interpreter
 .venv/Scripts/python -m pytest tests -q
 ```
 
-Link the repo into FreeCAD's `Mod` folder for a live edit loop. Each FreeCAD
+Clone `https://github.com/joshreve/FreeCAD-Kids`, then link it into FreeCAD's `Mod` folder for a live edit loop. Each FreeCAD
 version has its own (`v26-3`, `v1-1`, ...); a junction needs no admin rights:
 
 ```powershell

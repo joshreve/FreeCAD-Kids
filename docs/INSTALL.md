@@ -31,8 +31,11 @@ Updates come through the Addon Manager like any other addon.
 
 ### By hand, from a zip file
 
-1. Download the zip of a release from the project's Releases page, or use
-   **Code > Download ZIP** on GitHub.
+1. Download `freecad-kids-<version>.zip` from the
+   [Releases page](https://github.com/joshreve/FreeCAD-Kids/releases). Or,
+   for the latest unreleased work, use **Code > Download ZIP** on the
+   [project page](https://github.com/joshreve/FreeCAD-Kids); that zip's
+   folder is called `FreeCAD-Kids-main`, so rename it in step 3.
 2. Find FreeCAD's addon folder (`Mod`). Each FreeCAD version has its own:
 
    | FreeCAD | Windows |
