@@ -25,7 +25,7 @@ Select one shape and a small bar appears beside it in the 3D view:
   round it into a round shape standing up. **Lift** (a spun one) lays it
   back down.
 - **Mirror**: flip left-right, front-back or upside down (several shapes
-  flip together, as one arrangement).
+  flip together, as one arrangement). Not for joined shapes.
 - **Size reference** (a see-through banana, apple, coin, bank card, battery...
   beside the model): Move, Drop, and a button naming what it is ("Banana")
   whose menu switches it to another kind. Nothing else: it is not part of
@@ -1309,19 +1309,28 @@ class Controller(QtCore.QObject):
 _controller = None
 
 
+_keeper = None
+
+
 def start():
-    """Kids mode began: offer the bar whenever one shape is selected."""
-    global _controller
+    """Kids mode began: offer the bar whenever one shape is selected, and
+    keep kids assemblies tidy whatever deletes a joined shape."""
+    global _controller, _keeper
+    if _keeper is None:
+        _keeper = joints.Keeper().start()
     if _controller is None:
         _controller = Controller()
         _controller.sync()
 
 
 def stop():
-    global _controller
+    global _controller, _keeper
     if _controller is not None:
         _controller.stop()
         _controller = None
+    if _keeper is not None:
+        _keeper.stop()
+        _keeper = None
 
 
 def level_actions():

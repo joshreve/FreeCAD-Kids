@@ -138,7 +138,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **567 passing on both** (2026-12-19). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **577 passing on both** (2026-12-19). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -865,8 +865,9 @@ lays joined parts out apart**, each piece on the bed.
   below.)* Drag a hinged part round its axis, a sliding one along
   its line, a ball part about its centre; Move moves a whole stuck cluster;
   typed angle/distance on the bar.
-- **A6d — other tools with joints.** Resize, Hole, Group/Ungroup,
-  Duplicate, Mirror, Align, Drop, delete: keep or drop joints soundly.
+- **A6d — other tools with joints.** *(Done 2026-12-19; see below.)*
+  Resize, Hole, Group/Ungroup, Duplicate, Mirror, Align, Drop, delete: keep
+  or drop joints soundly.
 - **A6e — Print apart.** Each rigid piece (stuck parts together) laid out
   flat on the bed, colours kept.
 - **A6f — lesson (a car with turning wheels), tour, docs, release 0.2.0.**
@@ -967,6 +968,37 @@ move tool's own drags are assumed to run inside its "Transform" command.
   press picked `GroundedJoint001`: no drag. `joinpick.pick(view, pos)` walks
   `view.getObjectsInfo` past joints and grounds to the first shape; both the
   join picker and the drag use it.
+
+**A6d done (2026-12-19).** What each tool does to joined shapes (rules in
+`joints.py`, "other tools"; applied in `build`, so the bar and the toolbar
+both follow them):
+
+- **Resize keeps joints, with nothing to do**: a joint's `execute` recomputes
+  its frames from the faces, and recomputing the assembly solves it (a door
+  on a box made taller rides up on the top face).
+- **Hole, Group, Ungroup, Spin, Lift drop the shape's joints** first, in
+  the same step (`joints.forget`): the result can't be joined or is a new
+  shape.
+- **Delete, any route**: FreeCAD's own Delete already removes a deleted
+  part's joints (the Assembly view provider; GUI only, one "Delete" step, no
+  dialog), but leaves the kids assembly untidy (a padlock on a lone part,
+  lone parts inside, an empty assembly). `joints.Keeper`, a document
+  observer started with kids mode (`actionbar.start`), notes deletions and
+  in **`slotBeforeCloseTransaction`** runs `joints.repair(doc)` (broken
+  joints and grounds out, `_tidy`, solve, dress): changes made there land
+  in the same undo step (probed on both versions, GUI and headless).
+- **Drop and Align move whole toys**: `joints.toys(objects)` groups joined
+  shapes by cluster; `placement.on_floor_all/drop_all` use the toy's lowest
+  point (a door up on its base doesn't offer Drop); Align moves the selected
+  shapes, then `joints.carry(doc, before)` moves the rest of each toy by its
+  one moved part's delta (several moved parts of one toy: the solver
+  decides).
+- **Mirror is not offered for joined shapes.** A mirrored part keeps its
+  faces' names, so the joint puts it straight back; mirroring a whole toy
+  solves, but its hinges swing to other angles (mirroring changes the face
+  frames' handedness). Unjoin, flip, join again.
+- Duplicate was already right: the copy lands outside the assembly,
+  unjoined.
 
 ## Release
 

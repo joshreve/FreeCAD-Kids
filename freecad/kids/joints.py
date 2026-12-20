@@ -32,6 +32,7 @@ places the second shape face to face; a Slider slides along the joint
 frames' z axis, which is the face normal, so Slide turns both frames by the
 same offset to put that axis in the face.
 """
+import contextlib
 import math
 
 import FreeCAD as App
@@ -573,3 +574,145 @@ def move_together(obj, delta):
     for p in others:
         p.Placement = local.multiply(p.Placement)
     return others
+
+
+# --- other tools --------------------------------------------------------------
+#
+# What other tools do to joined shapes (A6d):
+#
+# - Resize keeps the joints: a joint's frames follow its faces on recompute,
+#   and recomputing the assembly solves it, so the parts move to fit.
+# - Hole, Group, Ungroup, Spin and Lift drop the shape's joints first (build):
+#   the result is a different shape, or one that cannot be joined.
+# - Delete, by any route (FreeCAD's own Delete removes a deleted part's
+#   joints in the GUI; a script's removeObject does not): ``Keeper`` repairs
+#   and tidies the kids assembly before the transaction closes, so it is
+#   part of the same undo step.
+# - Drop and Align move whole toys (``toys``, ``carry``), as Move does.
+# - Mirror is not offered for joined shapes (build.can_mirror): a mirrored
+#   part's faces keep their names, so its joint puts it back; a whole toy
+#   mirrored solves, but its hinges swing to other angles.
+
+def broken(joint):
+    """True if a joint lost a shape (deleted) or the element it was on."""
+    doc = joint.Document
+    for ref in (joint.Reference1, joint.Reference2):
+        if not ref or len(ref) != 2 or ref[0] is None:
+            return True
+        obj, subs = ref
+        if doc.getObject(obj.Name) is not obj:
+            return True
+        for sub in subs or []:
+            if "?" in sub:
+                return True
+            try:
+                obj.Shape.getElement(sub.split(".")[-1])
+            except Exception:
+                return True
+    return False
+
+
+def repair(doc):
+    """Take broken joints and grounds out of the kids assembly and tidy it.
+    Returns how many joints went. The caller owns the transaction."""
+    asm = kids_assembly(doc)
+    if asm is None:
+        return 0
+    group = joint_group(asm)
+    gone = 0
+    for obj in list(group.Group) if group is not None else []:
+        if is_joint(obj) and broken(obj):
+            doc.removeObject(obj.Name)
+            gone += 1
+        elif is_ground(obj):
+            target = obj.ObjectToGround
+            if target is None or doc.getObject(target.Name) is not target:
+                doc.removeObject(obj.Name)
+    name = asm.Name
+    _tidy(asm)
+    if doc.getObject(name) is not None:
+        asm.solve()
+    dress(doc)
+    return gone
+
+
+class Keeper:
+    """A document observer that repairs the kids assembly whenever something
+    was deleted, just before that transaction closes (one undo step)."""
+
+    def __init__(self):
+        self.pending = set()
+        self.busy = False
+
+    def slotDeletedObject(self, obj):  # noqa: N802 (FreeCAD API)
+        if not self.busy:
+            with contextlib.suppress(Exception):
+                self.pending.add(obj.Document.Name)
+
+    def slotBeforeCloseTransaction(self, abort):  # noqa: N802 (FreeCAD API)
+        names, self.pending = self.pending, set()
+        if abort or self.busy:
+            return
+        self.busy = True
+        try:
+            for name in names:
+                doc = App.listDocuments().get(name)
+                if doc is not None:
+                    repair(doc)
+        except Exception as exc:
+            App.Console.PrintError("Kids joints: %r\n" % (exc,))
+        finally:
+            self.busy = False
+
+    def start(self):
+        App.addDocumentObserver(self)
+        return self
+
+    def stop(self):
+        with contextlib.suppress(Exception):
+            App.removeDocumentObserver(self)
+
+
+def toys(objects):
+    """The objects as whole toys: each joined one with its cluster, once."""
+    out, seen = [], set()
+    for obj in objects:
+        if obj.Name in seen:
+            continue
+        group = cluster(obj) if is_joined(obj) else [obj]
+        seen.update(o.Name for o in group)
+        out.append(group)
+    return out
+
+
+def placements(objects):
+    """name -> global Placement, for ``carry`` after a tool moves them."""
+    return {o.Name: o.getGlobalPlacement() for o in objects}
+
+
+def carry(doc, before):
+    """After a tool moved some shapes (``before``: ``placements`` of them
+    before), move the rest of each toy with them. A toy with one moved part
+    moves with it whole; with several moved differently, the solver decides
+    (the grounded part wins). Returns the parts carried."""
+    moved = {}
+    for name, was in before.items():
+        obj = doc.getObject(name)
+        if obj is None:
+            continue
+        now = obj.getGlobalPlacement()
+        if not now.isSame(was, 1e-9) and is_joined(obj):
+            moved[name] = (obj, now.multiply(was.inverse()))
+    carried, done = [], set()
+    for name, (obj, delta) in moved.items():
+        if name in done:
+            continue
+        group = cluster(obj)
+        done.update(o.Name for o in group)
+        movers = [o for o in group if o.Name in moved]
+        if len(movers) == 1:
+            carried += move_together(obj, delta)
+        asm = assembly_of(obj)
+        if asm is not None:
+            asm.solve()
+    return carried

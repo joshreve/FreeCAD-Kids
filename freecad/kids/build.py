@@ -59,6 +59,8 @@ def set_hole(objects, hole):
     doc = objects[0].Document
     with _step(doc, "Hole" if hole else "Solid"):
         for obj in objects:
+            if hole and joints.is_joined(obj):
+                joints.forget(obj)                # a hole is never joined
             roles.ensure_role(obj, roles.HOLE if hole else roles.SOLID)
             show_role(obj)
         doc.recompute()
@@ -80,6 +82,9 @@ def group(objects):
         FreeCAD.Console.PrintWarning("A group needs at least one solid shape.\n")
         return None
     with _step(doc, "Group"):
+        for obj in objects:                       # a group is a new shape: join it anew
+            if joints.is_joined(obj):
+                joints.forget(obj)
         result = roles.group(doc, objects)
         result.Label = "Group"                    # FreeCAD numbers repeats: Group001
         vo = getattr(result, "ViewObject", None)
@@ -108,6 +113,8 @@ def ungroup(objects):
     parts = []
     with _step(doc, "Ungroup"):
         for g in groups:
+            if joints.is_joined(g):
+                joints.forget(g)
             for part in roles.ungroup(doc, g):
                 if getattr(part, "ViewObject", None) is not None:
                     part.ViewObject.Visibility = True
@@ -119,20 +126,22 @@ def ungroup(objects):
 
 
 def can_drop(objects):
-    """True if any of the shapes is off the floor (above it or sunk into it)."""
-    return any(not placement.on_floor(o) for o in objects)
+    """True if any of the shapes is off the floor (above it or sunk into it).
+    A joined shape is part of a toy: the toy's lowest point counts."""
+    return any(not placement.on_floor_all(toy) for toy in joints.toys(objects))
 
 
 def drop(objects):
     """Put each shape down on the floor, straight down (or up). One undo step,
-    and none at all when everything is already on the floor."""
-    lifted = [o for o in objects if not placement.on_floor(o)]
+    and none at all when everything is already on the floor. A joined shape
+    takes its whole toy down with it."""
+    lifted = [toy for toy in joints.toys(objects) if not placement.on_floor_all(toy)]
     if not lifted:
         return []
-    with _step(lifted[0].Document, "Drop to floor"):
-        for obj in lifted:
-            placement.drop(obj)
-    return lifted
+    with _step(lifted[0][0].Document, "Drop to floor"):
+        for toy in lifted:
+            placement.drop_all(toy)
+    return [o for toy in lifted for o in toy]
 
 
 #: The three flips, in the words the bar uses.
@@ -147,8 +156,11 @@ _UNDO_FLIP = {"x": "Flip left-right", "y": "Flip front-back", "z": "Flip upside 
 
 
 def can_mirror(objects):
+    """Not for joined shapes: a mirrored part keeps its faces' names, so its
+    joint would put it straight back (joints, "other tools")."""
     objects = reference.without(objects)
-    return bool(objects) and all(mirror.can_mirror(o) for o in objects)
+    return bool(objects) and all(mirror.can_mirror(o) and not joints.is_joined(o)
+                                 for o in objects)
 
 
 def flip(objects, axis):
@@ -172,8 +184,13 @@ def line_up(objects, axis, where):
     name = align.NAMES[axis][align.WHERE.index(where)].lower()
     if where == "mid" and axis != "z":      # "centres" both ways: say which
         name += " left-right" if axis == "x" else " front-back"
-    with _step(objects[0].Document, "Align " + name):
-        return align.align(objects, axis, where)
+    doc = objects[0].Document
+    with _step(doc, "Align " + name):
+        before = joints.placements(objects)
+        moved = align.align(objects, axis, where)
+        joints.carry(doc, before)                 # joined shapes take their toy along
+        doc.recompute()
+        return moved
 
 
 def can_spin(obj):
@@ -189,6 +206,8 @@ def _remake(obj, name, change):
     vo = getattr(obj, "ViewObject", None)
     looks = {p: getattr(vo, p) for p in _VIEW_PROPS if vo is not None and hasattr(vo, p)}
     with _step(obj.Document, name):
+        if joints.is_joined(obj):                 # remade: a new shape, joined anew
+            joints.forget(obj)
         new = change(obj)
         nvo = getattr(new, "ViewObject", None)
         if nvo is not None:

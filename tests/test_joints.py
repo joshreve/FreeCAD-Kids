@@ -487,3 +487,121 @@ def test_a_drag_is_one_undo_step(doc):
     assert not centre(c).isEqual(before, 1e-3)
     doc.undo()
     assert centre(c).isEqual(before, 1e-4)
+
+
+# --- other tools with joined shapes (A6d) ---------------------------------------
+
+def test_making_a_joined_shape_a_hole_drops_its_joints_in_one_step(doc):
+    from freecad.kids import build
+    doc.UndoMode = 1
+    a, b, c = _door(doc)
+    build.set_hole([c], True)
+    assert not joints.is_joined(c) and joints.is_joined(b)
+    assert joints.assembly_of(c) is None and doc.UndoNames[0] == "Hole"
+    doc.undo()
+    assert joints.is_joined(c) and len(joints.joints(doc)) == 2
+
+
+def test_grouping_joined_shapes_drops_their_joints(doc):
+    from freecad.kids import build
+    doc.UndoMode = 1
+    a, b, c = _door(doc)
+    g = build.group([b, c])
+    assert joints.joints(doc) == [] and joints.kids_assembly(doc) is None
+    assert joints.assembly_of(g) is None and g.Shape.isValid()
+    doc.undo()
+    assert len(joints.joints(doc)) == 2 and solved(doc)
+
+
+def test_ungrouping_a_joined_group_drops_its_joints(doc):
+    from freecad.kids import build
+    a = box(doc, "Base", size=(40, 40, 10))
+    g = build.group([box(doc, "P", at=(60, 0, 0)), box(doc, "Q", at=(65, 0, 5))])
+    stick_on_top(a, g, joints.HINGE)
+    parts = build.ungroup([g])
+    assert len(parts) == 2 and joints.joints(doc) == []
+    assert joints.kids_assembly(doc) is None
+    assert all(joints.assembly_of(p) is None for p in parts)
+
+
+def test_deleting_a_joined_shape_tidies_in_the_same_undo_step(doc):
+    doc.UndoMode = 1
+    keeper = joints.Keeper().start()
+    try:
+        a, b, c = _door(doc)
+        before = _names(doc.Objects)
+        doc.openTransaction("Delete")
+        doc.removeObject(c.Name)              # a leaf: the hinge stays
+        doc.commitTransaction()
+        assert [joints.kind_of(j) for j in joints.joints(doc)] == [joints.HINGE]
+        assert solved(doc) and doc.UndoNames[0] == "Delete"
+        doc.openTransaction("Delete")
+        doc.removeObject(b.Name)              # the middle: nothing is joined now
+        doc.commitTransaction()
+        assert joints.joints(doc) == [] and joints.kids_assembly(doc) is None
+        assert joints.assembly_of(a) is None and not joints.grounds_of(a)
+        doc.undo()
+        doc.undo()
+        assert _names(doc.Objects) == before and len(joints.joints(doc)) == 2 and solved(doc)
+    finally:
+        keeper.stop()
+
+
+def test_resizing_keeps_the_joint_and_the_parts_fit_again(doc):
+    a, b, c = _door(doc)
+    a.Height = 30
+    doc.recompute()
+    assert centre(b).z == pytest.approx(40.0, abs=1e-4)      # still on top
+    assert centre(c).z == pytest.approx(40.0, abs=1e-4) and solved(doc)
+
+
+def test_drop_takes_the_whole_toy_down(doc):
+    from freecad.kids import build, placement
+    a, b, c = _door(doc)
+    assert not build.can_drop([b])          # the door is up, but the toy stands
+    up = FreeCAD.Placement(V(0, 0, 15), FreeCAD.Rotation())
+    a.Placement = up.multiply(a.Placement)
+    joints.move_together(a, up)
+    assert build.can_drop([b])
+    build.drop([b])
+    assert placement.on_floor(a) and centre(b).z == pytest.approx(20.0, abs=1e-4)
+    assert solved(doc)
+
+
+def test_align_moves_a_joined_shape_with_its_toy(doc):
+    from freecad.kids import build
+    a, b, c = _door(doc)
+    lone = box(doc, "Lone", at=(0, 80, 0))
+    offsets = {o.Name: centre(o) - centre(b) for o in (a, c)}
+    build.line_up([b, lone], "x", "max")
+    assert b.Shape.BoundBox.XMax == pytest.approx(lone.Shape.BoundBox.XMax, abs=1e-4)
+    for o in (a, c):
+        assert (centre(o) - centre(b)).isEqual(offsets[o.Name], 1e-4)
+    assert solved(doc)
+
+
+def test_mirror_is_not_offered_for_joined_shapes(doc):
+    from freecad.kids import build
+    a, b, c = _door(doc)
+    lone = box(doc, "Lone", at=(0, 80, 0))
+    assert build.can_mirror([lone]) and not build.can_mirror([b])
+    assert not build.can_mirror([lone, c])
+
+
+def test_spinning_a_joined_drawing_drops_its_joints(doc):
+    from freecad.kids import build, outline
+    a = box(doc, "Base", size=(40, 40, 10))
+    drawn = outline.make(doc, [(60, 0), (66, 0), (66, 6), (60, 6)])
+    doc.recompute()
+    stick_on_top(a, drawn)
+    spun = build.spin(drawn)
+    assert spun is not None and joints.joints(doc) == []
+    assert joints.kids_assembly(doc) is None
+
+
+def test_a_copy_of_a_joined_shape_is_not_joined(doc):
+    from freecad.kids import build
+    a, b, c = _door(doc)
+    copy, = build.duplicate([b])
+    assert not joints.is_joined(copy) and joints.assembly_of(copy) is None
+    assert len(joints.joints(doc)) == 2

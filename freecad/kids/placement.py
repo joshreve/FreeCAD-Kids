@@ -129,6 +129,31 @@ def drop(obj):
     return True
 
 
+def _lowest(objects):
+    return min(bbox.tight(o.Shape).ZMin for o in objects)
+
+
+def on_floor_all(objects):
+    """True when the lowest point of the shapes together is on the floor:
+    a toy of joined parts stands on its lowest part."""
+    return abs(_lowest(objects)) <= ON_FLOOR
+
+
+def drop_all(objects):
+    """Move the shapes straight up or down together, so the lowest point of
+    them all is on the floor. Returns True if they moved. The caller owns the
+    transaction."""
+    zmin = _lowest(objects)
+    if abs(zmin) <= ON_FLOOR:
+        return False
+    for obj in objects:
+        moved = obj.Placement
+        moved.Base = moved.Base + FreeCAD.Vector(0, 0, -zmin)
+        obj.Placement = moved
+    objects[0].Document.recompute()
+    return True
+
+
 def duplicate(doc, obj, gap=GAP):
     """Copy a shape, or a whole group with its parts, and set the copy beside it.
 
