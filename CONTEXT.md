@@ -78,6 +78,7 @@ freecad/kids/
   build.py      Hole / Group / Ungroup / Duplicate for bar and toolbar (GUI side).
   joints.py     Level 4 document side: stock Assembly joints, clusters, pieces.
   joinpick.py   Level 4 Join: click a face of the shape that moves, then where it goes.
+  jointdrag.py  Level 4: drag a joined part (turn / slide / tilt); Move keeps a toy together.
   workplane.py  Floor grid layout (size, spacing, lines). GUI-free.
   grid.py       Draws the floor grid in every 3D view while Kids is on.
   actionbar.py  The floating Move / Resize / Colour / Done bar beside the selection.
@@ -137,7 +138,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **560 passing on both** (2026-12-19). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **567 passing on both** (2026-12-19). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -860,7 +861,8 @@ lays joined parts out apart**, each piece on the bed.
 - **A6b — joining GUI.** *(Done 2026-12-19; see below.)* Bar buttons per
   kind; click a face on one shape, then a face on the other; it snaps on (one
   undo step). Joint markers; Unstick.
-- **A6c — moving.** Drag a hinged part round its axis, a sliding one along
+- **A6c — moving.** *(Done 2026-12-19 but the typed angle/distance; see
+  below.)* Drag a hinged part round its axis, a sliding one along
   its line, a ball part about its centre; Move moves a whole stuck cluster;
   typed angle/distance on the bar.
 - **A6d — other tools with joints.** Resize, Hole, Group/Ungroup,
@@ -934,6 +936,37 @@ one-shape check (not solid, a hole). Facts found (26.3 and 1.1.1 alike):
 - GUI probes on 1.1.1 load the addon from the repository (it is junctioned
   into the 26.3 profile only): `sys.path`, `freecad.__path__.append`, import
   `freecad.kids.init_gui`, all in the probe macro.
+
+**A6c done (2026-12-19), but typed angle/distance.** `joints.drive(obj)`:
+walking from the dragged part towards its cluster's grounded part (a BFS
+tree from the ground), the first Hinge, Slide or Ball joint; a Stick passes
+the drag on (dragging a door handle turns the door); None for the grounded
+part, a part stuck all the way down, or a loop back to the ground.
+`Drive.parts` = the side of that joint away from the ground. `Drive.frame()`
+= anchor's global placement * the anchor side's `Placement1/2`, which
+already include the offsets (the stock `findPlacement` multiplies by
+`Offset1/2`): a hinge turns about its z, a slide runs along its z, a ball's
+centre is its origin. `joints.Motion` measures every step from the drag's
+start (`turn(deg)`, `slide(mm)`, `tilt(Rotation)`), solves, keeps the last
+good spot if the solver refuses; one transaction per drag. Long slides off
+the end of the track solve fine on both versions (no limits set).
+`jointdrag.JointDrag` (owned by the action bar, acting only at level 4,
+idle, with no shelf tool running): open hand over a movable part, press and
+drag (4 px) to move, a still click just selects, Esc puts it back. Hinge:
+the mouse's point on the plane through the axis, signed angle (mouse height
+when the plane is edge-on); slide: `ViewMaths.along_line`; ball: the
+mouse's point on the plane through the centre facing the camera,
+`Rotation(v0, v1)`. Whole degrees, 5 with Snap on; Snap steps for slides.
+`jointdrag.Follower` (a document observer during Move on a joined part)
+moves the rest of the cluster by the same placement delta inside the same
+transaction: a typed X moved the whole toy in one undo step (probed). The
+move tool's own drags are assumed to run inside its "Transform" command.
+
+- **The stock markers are drawn on top and block picks.** On 1.1.1's
+  smaller probe window the track's red padlock lay over the car, and the
+  press picked `GroundedJoint001`: no drag. `joinpick.pick(view, pos)` walks
+  `view.getObjectsInfo` past joints and grounds to the first shape; both the
+  join picker and the drag use it.
 
 ## Release
 

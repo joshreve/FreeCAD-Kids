@@ -421,3 +421,155 @@ def forget(obj):
     dress(doc)
     doc.recompute()
     return len(gone)
+
+
+# --- moving -----------------------------------------------------------------
+#
+# A child drags a joined part and it moves the way its joint lets it: a hinged
+# part turns round the hinge, a sliding one slides along its line, a ball one
+# tilts about the ball's centre. What moves is everything on the far side of
+# that joint from the grounded part (a wheel and the hubcap stuck to it);
+# a stuck part (only Stick joints back to the ground) moves the joint nearer
+# the ground that can (dragging a door handle turns the door).
+
+def ground_of(obj):
+    """The grounded part of a shape's cluster, or None."""
+    for part in cluster(obj):
+        if grounds_of(part):
+            return part
+    return None
+
+
+def _live(doc):
+    return [j for j in joints(doc) if not getattr(j, "Suppressed", False)]
+
+
+def _tree(root):
+    """name -> (joint, parent part), walking out from ``root`` (breadth first)."""
+    every = _live(root.Document)
+    parent, todo = {root.Name: (None, None)}, [root]
+    while todo:
+        here = todo.pop(0)
+        for j in every:
+            a, b = parts_of(j)
+            if here not in (a, b):
+                continue
+            other = b if here == a else a
+            if other is not None and other.Name not in parent:
+                parent[other.Name] = (j, here)
+                todo.append(other)
+    return parent
+
+
+def _side(start, cut):
+    """The shapes joined to ``start`` without crossing the joint ``cut``."""
+    return _connected(start, lambda j: j != cut)
+
+
+class Drive:
+    """How a dragged part moves: ``joint`` turns, slides or tilts ``parts``
+    (the moving side) against ``anchor`` (the side that stays)."""
+
+    def __init__(self, joint, anchor, mover):
+        self.joint = joint
+        self.anchor = anchor
+        self.mover = mover
+        self.kind = kind_of(joint)
+        self.parts = _side(mover, joint)
+
+    def frame(self):
+        """The joint's frame in the world, on the side that stays: a hinge
+        turns about its z axis, a slide runs along it, a ball's centre is its
+        origin. Each Placement already includes its Offset."""
+        a, _b = parts_of(self.joint)
+        plc = self.joint.Placement1 if self.anchor == a else self.joint.Placement2
+        return self.anchor.getGlobalPlacement().multiply(plc)
+
+    def axis(self):
+        f = self.frame()
+        return f.Base, f.Rotation.multVec(App.Vector(0, 0, 1))
+
+
+def drive(obj):
+    """The Drive a drag on ``obj`` moves, or None: it is not joined, it is
+    stuck all the way to the ground, or it is the grounded part."""
+    root = ground_of(obj)
+    if root is None or root == obj:
+        return None
+    tree = _tree(root)
+    here = obj
+    while here is not None and here.Name in tree:
+        joint, up = tree[here.Name]
+        if joint is None:
+            return None
+        if kind_of(joint) in (HINGE, SLIDE, BALL):
+            d = Drive(joint, up, here)
+            # A loop back to the ground (two joints holding one part) locks it.
+            return None if root in d.parts else d
+        here = up
+    return None
+
+
+class Motion:
+    """One drag: every move is measured from where the parts were at the start.
+
+    ``to(delta)`` puts the moving parts at ``delta`` (a world Placement) times
+    their start, solves, and keeps the last good spot when the solver cannot
+    fit it. The caller owns the transaction."""
+
+    def __init__(self, d):
+        self.drive = d
+        self.asm = assembly_of(d.mover)
+        self.start = {p.Name: App.Placement(p.Placement) for p in d.parts}
+        self.good = dict(self.start)
+        frame = self.asm.getGlobalPlacement() if self.asm is not None else App.Placement()
+        self._in, self._out = frame.inverse(), frame
+
+    def _put(self, placements):
+        for p in self.drive.parts:
+            p.Placement = placements[p.Name]
+
+    def to(self, delta):
+        local = self._in.multiply(delta).multiply(self._out)
+        wanted = {n: local.multiply(s) for n, s in self.start.items()}
+        self._put(wanted)
+        if self.asm is not None and self.asm.solve() != 0:
+            self._put(self.good)
+            self.asm.solve()
+            return False
+        self.good = {p.Name: App.Placement(p.Placement) for p in self.drive.parts}
+        return True
+
+    def turn(self, degrees):
+        """Hinge: turn about the hinge's axis."""
+        origin, axis = self.drive.axis()
+        return self.to(App.Placement(App.Vector(), App.Rotation(axis, degrees), origin))
+
+    def slide(self, mm):
+        """Slide: move along the slide's line."""
+        _origin, axis = self.drive.axis()
+        return self.to(App.Placement(axis * mm, App.Rotation()))
+
+    def tilt(self, rotation):
+        """Ball: turn by ``rotation`` (world) about the ball's centre."""
+        origin, _axis = self.drive.axis()
+        return self.to(App.Placement(App.Vector(), rotation, origin))
+
+    def cancel(self):
+        self._put(self.start)
+        if self.asm is not None:
+            self.asm.solve()
+
+
+def move_together(obj, delta):
+    """Move ``obj``'s whole cluster but ``obj`` by ``delta`` (a world
+    Placement), after ``obj`` itself was moved by it: Move moves the toy."""
+    others = [p for p in cluster(obj) if p != obj]
+    if not others:
+        return []
+    asm = assembly_of(obj)
+    frame = asm.getGlobalPlacement() if asm is not None else App.Placement()
+    local = frame.inverse().multiply(delta).multiply(frame)
+    for p in others:
+        p.Placement = local.multiply(p.Placement)
+    return others

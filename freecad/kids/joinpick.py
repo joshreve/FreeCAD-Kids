@@ -87,6 +87,30 @@ def shape_at(doc, info):
     return obj
 
 
+def pick(view, coin_pos):
+    """(shape, info) under the mouse, looking past the joint markers: the
+    stock padlock and joint frames are drawn on top of everything, and a
+    child aiming at the shape behind one means the shape. (None, None) if
+    no shape is there."""
+    doc = FreeCAD.ActiveDocument
+    if doc is None:
+        return None, None
+    at = (int(coin_pos[0]), int(coin_pos[1]))
+    try:
+        hits = view.getObjectsInfo(at) or []
+    except Exception:
+        hits = []
+    if not hits:
+        one = view.getObjectInfo(at)
+        hits = [one] if one else []
+    for info in hits:
+        obj = doc.getObject(info.get("Object", ""))
+        if obj is not None and (joints.is_joint(obj) or joints.is_ground(obj)):
+            continue
+        return shape_at(doc, info), info
+    return None, None
+
+
 class JoinPicker(QtCore.QObject):
     """Clicking two faces (and for Slide, an edge) in the active 3D view."""
 
@@ -195,13 +219,8 @@ class JoinPicker(QtCore.QObject):
         self.refresh()
         self.on_hint(self.hint())
 
-    def _info(self, event):
-        x, y = self.maths.coin_pos(event)
-        return self.view.getObjectInfo((int(x), int(y)))
-
     def _clicked(self, event):
-        info = self._info(event)
-        obj = shape_at(self.doc, info)
+        obj, info = pick(self.view, self.maths.coin_pos(event))
         if obj is None:
             self.on_hint(self.hint() if self.first is None else NOT_A_SIDE)
             return

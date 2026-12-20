@@ -36,7 +36,9 @@ Select one shape and a small bar appears beside it in the 3D view:
   Ball; click a side of the shape that moves, then the side it goes on
   (freecad.kids.joinpick), and for Slide an edge pointing the way it slides.
   It snaps on, one undo step. **Unjoin** takes a joined shape off what it is
-  joined to.
+  joined to. A part that can move is dragged straight in the view: it turns,
+  slides or tilts with its joint (freecad.kids.jointdrag), and Move on a
+  joined shape moves everything joined to it.
 
 Every box is clicked and typed into: Enter applies it exactly (one undo
 step), Esc puts the number back, Done keeps a number typed but not Entered.
@@ -610,6 +612,8 @@ class Controller(QtCore.QObject):
         self._offset_at_press = QtCore.QPoint()
         self._offset_for = None         # the shape that offset was made for
         self.join_kind = joints.STICK   # the kind Join starts with: the last one used
+        self.dragger = None             # drags joined parts (level 4)
+        self.follower = None            # keeps a joined toy together during Move
         self.timer = QtCore.QTimer(self)
         self.timer.timeout.connect(self._tick)
         self.timer.start(100)
@@ -667,6 +671,11 @@ class Controller(QtCore.QObject):
             self.view = view
             self.gl = gl
             self.maths = resize.ViewMaths(view, gl)
+            if self.dragger is not None:
+                self.dragger.remove()
+            from freecad.kids import jointdrag
+            self.dragger = jointdrag.JointDrag(view, gl, allowed=self._may_drag,
+                                               on_select=self._select_part, on_moved=self._place)
             self.bar = ActionBar(gl.parentWidget())
             self.bar.on_grip_press = self._grip_pressed
             self.bar.on_grip_drag = self._grip_dragged
@@ -832,6 +841,10 @@ class Controller(QtCore.QObject):
         FreeCADGui.Selection.addSelection(self.obj)
         FreeCADGui.runCommand("Std_TransformManip", 0)
         self.mode = MOVING
+        self._end_follow()
+        if joints.is_joined(self.obj):
+            from freecad.kids import jointdrag
+            self.follower = jointdrag.Follower(self.obj)
         self._set_numbers(self._position_numbers())
         self.bar.numbers_btn.blockSignals(True)
         self.bar.numbers_btn.setChecked(show_numbers())
@@ -849,7 +862,26 @@ class Controller(QtCore.QObject):
         if dock is not None and self.mode == MOVING and dock.isVisible() != show_numbers():
             dock.setVisible(show_numbers())
 
+    def _end_follow(self):
+        if self.follower is not None:
+            self.follower.remove()
+            self.follower = None
+
+    def _may_drag(self):
+        """Joined parts drag at level 4 while nothing else is running."""
+        if self.mode != IDLE or "Join" not in level_actions():
+            return False
+        from freecad.kids import shelf
+        sh = shelf._shelf
+        return sh is None or (sh.drawing is None and sh.building is None and sh.armed is None)
+
+    def _select_part(self, obj):
+        if FreeCADGui.Selection.getSelection() != [obj]:
+            FreeCADGui.Selection.clearSelection()
+            FreeCADGui.Selection.addSelection(obj)
+
     def _after_move(self):
+        self._end_follow()
         self.mode = IDLE
         self._hide_tasks()
         # FreeCAD re-shows the panel about 0.2 s after its tool closes (measured
@@ -1261,6 +1293,10 @@ class Controller(QtCore.QObject):
         if self.mode == MOVING:
             self.done()
         self.end_resize()
+        self._end_follow()
+        if self.dragger is not None:
+            self.dragger.remove()
+            self.dragger = None
         self.timer.stop()
         FreeCADGui.Selection.removeObserver(self)
         if self.bar is not None:

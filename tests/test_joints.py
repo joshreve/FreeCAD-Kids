@@ -387,3 +387,103 @@ def test_the_picker_only_offers_shapes(doc):
     ground = next(o for o in doc.Objects if joints.is_ground(o))
     assert joinpick.shape_at(doc, {"Object": ground.Name}) is None
     assert joinpick.shape_at(doc, {"Object": joints.joints(doc)[0].Name}) is None
+
+
+# --- moving (A6c) --------------------------------------------------------------
+
+def _door(doc, kind=joints.HINGE):
+    """A base, a block jointed on its top, a cap stuck to the block's side."""
+    a = box(doc, "Base", size=(40, 40, 10))
+    b = box(doc, "Door", size=(10, 10, 20), at=(60, 0, 0))
+    c = box(doc, "Cap", size=(4, 4, 4), at=(90, 0, 0))
+    stick_on_top(a, b, kind)
+    side = V(1, 0, 0)
+    joints.join(b, face(b, side), c, face(c, -side), joints.STICK)
+    return a, b, c
+
+
+def test_a_drag_moves_the_nearest_joint_that_can_move(doc):
+    a, b, c = _door(doc)
+    d = joints.drive(b)
+    assert d.kind == joints.HINGE and d.anchor == a and d.mover == b
+    assert {p.Name for p in d.parts} == {"Door", "Cap"}
+    stuck = joints.drive(c)                     # the cap is stuck: it turns the door
+    assert stuck.joint == d.joint and stuck.mover == b
+    assert joints.drive(a) is None              # the grounded part stays still
+    lone = box(doc, "Lone", at=(-50, 0, 0))
+    assert joints.drive(lone) is None
+
+
+def test_stuck_all_the_way_down_does_not_drag(doc):
+    a, b, _c = _door(doc, joints.STICK)
+    assert joints.drive(b) is None
+
+
+def test_a_hinge_turns_its_side_round_the_axis(doc):
+    a, b, c = _door(doc)
+    m = joints.Motion(joints.drive(b))
+    origin, axis = m.drive.axis()
+    assert abs(axis.z) == pytest.approx(1.0)
+    before_b, before_c = centre(b), centre(c)
+    assert m.turn(90)
+    turned = FreeCAD.Rotation(axis, 90)
+    for obj, was in ((b, before_b), (c, before_c)):
+        want = origin + turned.multVec(was - origin)
+        assert centre(obj).isEqual(want, 1e-4), (obj.Name, centre(obj), want)
+    assert centre(b).isEqual(before_b, 1e-4)    # it turns about its own middle
+    assert solved(doc) and centre(a).isEqual(V(20, 20, 5), 1e-6)
+    m.turn(0)                                   # measured from the start
+    assert centre(c).isEqual(before_c, 1e-4)
+
+
+def test_a_slide_moves_along_its_line_only(doc):
+    a = box(doc, "Track", size=(60, 10, 4))
+    car = box(doc, "Car", size=(8, 8, 6), at=(0, 30, 0))
+    stick_on_top(a, car, joints.SLIDE, direction=(1, 0, 0))
+    m = joints.Motion(joints.drive(car))
+    before = centre(car)
+    assert m.slide(12)
+    moved = centre(car) - before
+    assert abs(moved.x) == pytest.approx(12, abs=1e-4)
+    assert moved.y == pytest.approx(0, abs=1e-4) and moved.z == pytest.approx(0, abs=1e-4)
+    assert solved(doc)
+
+
+def test_a_ball_tilts_about_its_centre(doc):
+    a = box(doc, "Base", size=(20, 20, 10))
+    arm = box(doc, "Arm", size=(4, 4, 20), at=(40, 0, 0))
+    stick_on_top(a, arm, joints.BALL)
+    m = joints.Motion(joints.drive(arm))
+    origin, _axis = m.drive.axis()
+    before = centre(arm)
+    assert m.tilt(FreeCAD.Rotation(V(1, 0, 0), 30))
+    after = centre(arm)
+    assert (after - origin).Length == pytest.approx((before - origin).Length, abs=1e-4)
+    assert not after.isEqual(before, 1e-3) and solved(doc)
+
+
+def test_moving_the_toy_takes_every_joined_part(doc):
+    a, b, c = _door(doc)
+    joints.Motion(joints.drive(b)).turn(45)
+    starts = {o.Name: centre(o) for o in (a, b, c)}
+    delta = FreeCAD.Placement(V(5, -3, 0), FreeCAD.Rotation())
+    b.Placement = delta.multiply(b.Placement)
+    moved = joints.move_together(b, delta)
+    assert {o.Name for o in moved} == {"Base", "Cap"}
+    for o in (a, b, c):
+        assert centre(o).isEqual(starts[o.Name] + V(5, -3, 0), 1e-4)
+    assert solved(doc)
+
+
+def test_a_drag_is_one_undo_step(doc):
+    doc.UndoMode = 1
+    a, b, c = _door(doc)
+    before = centre(c)
+    doc.openTransaction("Turn")
+    m = joints.Motion(joints.drive(b))
+    for deg in (10, 20, 30, 60):
+        m.turn(deg)
+    doc.commitTransaction()
+    assert not centre(c).isEqual(before, 1e-3)
+    doc.undo()
+    assert centre(c).isEqual(before, 1e-4)
