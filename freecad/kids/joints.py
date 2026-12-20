@@ -497,6 +497,47 @@ class Drive:
         f = self.frame()
         return f.Base, f.Rotation.multVec(App.Vector(0, 0, 1))
 
+    def moving_frame(self):
+        """The joint's frame on the moving side, in the world."""
+        a, _b = parts_of(self.joint)
+        plc = self.joint.Placement2 if self.anchor == a else self.joint.Placement1
+        return self.mover.getGlobalPlacement().multiply(plc)
+
+    def position(self):
+        """How far it has turned (Hinge, degrees, -180 to 180) or slid (Slide,
+        mm) from where it was joined: the two frames meet there. None for a
+        Ball, which turns three ways."""
+        rel = self.frame().inverse().multiply(self.moving_frame())
+        if self.kind == HINGE:
+            x = rel.Rotation.multVec(App.Vector(1, 0, 0))
+            return _tidy_angle(math.degrees(math.atan2(x.y, x.x)))
+        if self.kind == SLIDE:
+            return rel.Base.z
+        return None
+
+
+def _tidy_angle(degrees):
+    """-180 < degrees <= 180, and no -0."""
+    d = math.fmod(degrees, 360.0)
+    if d <= -180.0:
+        d += 360.0
+    elif d > 180.0:
+        d -= 360.0
+    return d + 0.0
+
+
+def set_position(d, value):
+    """Turn or slide ``d`` (a Hinge or Slide Drive) to ``value`` (see
+    ``Drive.position``). False if it cannot get there (it stays put). The
+    caller owns the transaction."""
+    now = d.position()
+    if now is None:
+        return False
+    m = Motion(d)
+    if d.kind == HINGE:
+        return m.turn(_tidy_angle(value - now))
+    return m.slide(value - now)
+
 
 def drive(obj):
     """The Drive a drag on ``obj`` moves, or None: it is not joined, it is

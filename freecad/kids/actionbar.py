@@ -537,6 +537,18 @@ class ActionBar(QtWidgets.QFrame):
                         self.unjoin_btn, self.mirror_btn, self.drop_btn, self.reference_btn)
         for w in self.actions:
             lay.addWidget(w)
+        # How far a hinged part has turned or a sliding one slid (level 4).
+        self.joint_box = QtWidgets.QWidget()
+        jlay = QtWidgets.QHBoxLayout(self.joint_box)
+        jlay.setContentsMargins(8, 0, 4, 0)
+        jlay.setSpacing(4)
+        self.joint_label = QtWidgets.QLabel()
+        self.joint_unit = QtWidgets.QLabel()
+        self.joint_field = None
+        jlay.addWidget(self.joint_label)
+        jlay.addWidget(self.joint_unit)
+        lay.insertWidget(lay.indexOf(self.unjoin_btn) + 1, self.joint_box)
+        self.joint_box.hide()
         lay.addStretch(1)
         outer.addWidget(self.compact_btn)          # the right end, beside both rows
         for w in (*self.kind_btns.values(), self.tip, self.numbers_btn, self.keep_btn,
@@ -570,6 +582,23 @@ class ActionBar(QtWidgets.QFrame):
             w.layout().activate()
         self.layout().activate()
         self.adjustSize()
+
+    def set_joint(self, number):
+        """The box beside Join for ``number`` (a new field), or none."""
+        if self.joint_field is not None:
+            self.joint_field.hide()
+            self.joint_field.deleteLater()
+            self.joint_field = None
+        if number is None:
+            return None
+        self.joint_label.setText(number.label)
+        self.joint_unit.setText(number.unit)
+        self.joint_field = NumberField(number)
+        what = "turned" if number.unit == "\u00b0" else "slid"
+        self.joint_box.setToolTip("How far it has %s from where it was joined. "
+                                  "Type a number to move it there." % what)
+        self.joint_box.layout().insertWidget(1, self.joint_field)
+        return self.joint_field
 
     def name_changed(self, button):
         """A button's name changed (the size reference's): keep its tooltip right."""
@@ -615,6 +644,7 @@ class Controller(QtCore.QObject):
         self.dragger = None             # drags joined parts (level 4)
         self.follower = None            # keeps a joined toy together during Move
         self.relock = None              # locks a grounded part again after Move
+        self.joint_key = None           # (joint, part) the joint box is showing
         self.timer = QtCore.QTimer(self)
         self.timer.timeout.connect(self._tick)
         self.timer.start(100)
@@ -739,6 +769,7 @@ class Controller(QtCore.QObject):
         bar.lift_btn.setVisible(drawn and "Lift" in offered and outline.is_spun(self.obj))
         bar.join_btn.setVisible(one and "Join" in offered and build.can_join(self.obj))
         bar.unjoin_btn.setVisible(idle and "Unjoin" in offered and build.can_unjoin(targets))
+        self._show_joint(one and "Join" in offered)
         for kind, b in bar.kind_btns.items():
             b.setVisible(self.mode == JOINING)
             b.setChecked(kind == self.join_kind)
@@ -829,6 +860,7 @@ class Controller(QtCore.QObject):
             self._show_numbers(from_tick=True)  # catches drags in FreeCAD's tool, undo
         elif self.bar is not None and self.bar.isVisible():
             self._check_drop()                  # catches undo, and moves from elsewhere
+            self._joint_value()                 # follows a drag, and undo
         self._place()
 
     # -- move -------------------------------------------------------------------
@@ -1176,6 +1208,88 @@ class Controller(QtCore.QObject):
             for field in list(self.bar.fields.values()):
                 if field.hasFocus():
                     self._typed(field)
+
+    # -- a joint's number ---------------------------------------------------------
+
+    def _joint_drive(self):
+        obj = self.obj
+        if obj is None or not joints.is_joined(obj):
+            return None
+        d = joints.drive(obj)
+        return d if d is not None and d.kind in (joints.HINGE, joints.SLIDE) else None
+
+    def _show_joint(self, offered):
+        """Beside Join: how far the selected part's hinge has turned or its
+        slide slid, from where it was joined. Typing a number moves it there."""
+        d = self._joint_drive() if offered else None
+        key = (d.joint.Name, d.mover.Name) if d is not None else None
+        if key != self.joint_key or (d is not None and self.bar.joint_field is None):
+            self.joint_key = key
+            number = None
+            if d is not None:
+                hinge = d.kind == joints.HINGE
+                number = Number("joint", "Turn" if hinge else "Slide", "\u00b0" if hinge else "mm",
+                                read=lambda d=d: d.position(),
+                                write=lambda v, d=d: self._joint_write(d, v),
+                                lowest=-100000.0)
+            field = self.bar.set_joint(number)
+            if field is not None:
+                field.editingFinished.connect(lambda f=field: self._joint_typed(f))
+                field.cancelled.connect(lambda f=field: self._joint_cancelled(f))
+        self.bar.joint_box.setVisible(d is not None)
+        self._joint_value()
+
+    def _joint_value(self):
+        field = self.bar.joint_field if self.bar is not None else None
+        if field is None or not self.bar.joint_box.isVisible():
+            return
+        try:
+            value = round(field.number.read(), 2)
+        except Exception:
+            return
+        if value != field.shown:
+            field.show_value(value)
+            self.bar.fit()
+
+    def _joint_write(self, d, value):
+        doc = d.mover.Document
+        doc.openTransaction("Turn" if d.kind == joints.HINGE else "Slide")
+        try:
+            moved = joints.set_position(d, value)
+        except Exception:
+            doc.abortTransaction()
+            raise
+        if moved:
+            doc.recompute()
+            doc.commitTransaction()
+        else:
+            doc.abortTransaction()                  # it could not get there: nothing changed
+
+    def _joint_typed(self, field):
+        if field is not self.bar.joint_field:
+            return
+        try:
+            value = float(field.text())
+        except ValueError:
+            value = None
+        if value is not None and field.shown is not None and abs(value - field.shown) >= 0.005:
+            try:
+                field.number.write(value)
+            except Exception as exc:
+                FreeCAD.Console.PrintError("Kids: %r\n" % (exc,))
+        field.shown = None                          # the real value back in
+        field.clearFocus()
+        self._joint_value()
+        self._place()
+        self._return_focus()
+
+    def _joint_cancelled(self, field):
+        field.blockSignals(True)
+        field.clearFocus()
+        field.blockSignals(False)
+        field.shown = None
+        self._joint_value()
+        self._return_focus()
 
     def _return_focus(self):
         if self.gl is not None:

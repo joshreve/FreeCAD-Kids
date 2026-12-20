@@ -138,7 +138,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **586 passing on both** (2026-12-19). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **590 passing on both** (2026-12-19). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -861,8 +861,8 @@ lays joined parts out apart**, each piece on the bed.
 - **A6b — joining GUI.** *(Done 2026-12-19; see below.)* Bar buttons per
   kind; click a face on one shape, then a face on the other; it snaps on (one
   undo step). Joint markers; Unstick.
-- **A6c — moving.** *(Done 2026-12-19 but the typed angle/distance; see
-  below.)* Drag a hinged part round its axis, a sliding one along
+- **A6c — moving.** *(Done 2026-12-19; the typed angle/distance too, after
+  0.2.0; see below.)* Drag a hinged part round its axis, a sliding one along
   its line, a ball part about its centre; Move moves a whole stuck cluster;
   typed angle/distance on the bar.
 - **A6d — other tools with joints.** *(Done 2026-12-19; see below.)*
@@ -1001,6 +1001,20 @@ both follow them):
   frames' handedness). Unjoin, flip, join again.
 - Duplicate was already right: the copy lands outside the assembly,
   unjoined.
+
+**Typed angle/distance (2026-12-19, after 0.2.0; finishes A6c).** With one
+shape selected at level 4 whose drag is a Hinge or Slide (`joints.drive`),
+the idle bar shows a box after Unjoin: **Turn** (degrees) or **Slide** (mm),
+counted from where it was joined (0 = as joined: the joint's two frames meet
+there, flipped joins included). `Drive.moving_frame`, `Drive.position()`
+(-180 to 180 for a hinge; None for a Ball, which stays drag-only) and
+`joints.set_position(d, value)` (shortest turn; False and nothing changes if
+the solver cannot fit it). Typing is one undo step named like the drag
+("Turn", "Slide"); the box follows drags and undo from the idle tick. Not
+shown on the grounded part or a loose shape. GUI probe, both versions: car
+lesson Wheel 1 typed 90 (one "Turn" step, centred, still selected), Esc
+leaves it, a drag updates it live, two undos back to 0; a slide typed -15
+moves 15 mm along x (one "Slide" step).
 
 **A6f done (2026-12-19).** The **Car with wheels** lesson (level 4, `car.svg`):
 `lessons.build_car` makes, through the kids API, a box grouped with two axles

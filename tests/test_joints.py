@@ -490,6 +490,53 @@ def test_a_slide_moves_along_its_line_only(doc):
     assert solved(doc)
 
 
+def test_a_hinge_says_how_far_it_has_turned_and_turns_to_a_number(doc):
+    a, b, c = _door(doc)
+    d = joints.drive(b)
+    assert d.position() == pytest.approx(0, abs=1e-6)       # as joined
+    origin, axis = d.axis()
+    cap = centre(c)
+    assert joints.Motion(d).turn(30)
+    assert d.position() == pytest.approx(30, abs=1e-4)
+    for want in (90, -45, 180, 0):
+        assert joints.set_position(d, want)
+        got = d.position()
+        assert got == pytest.approx(want, abs=1e-4) or abs(abs(got) - 180) < 1e-4
+    assert centre(c).isEqual(cap, 1e-4)                     # back where it was joined
+    assert joints.set_position(d, 270)                     # the same as -90
+    assert d.position() == pytest.approx(-90, abs=1e-4)
+    assert solved(doc)
+
+
+def test_a_slide_says_how_far_it_has_slid_and_slides_to_a_number(doc):
+    a = box(doc, "Track", size=(60, 10, 4))
+    car = box(doc, "Car", size=(8, 8, 6), at=(0, 30, 0))
+    stick_on_top(a, car, joints.SLIDE, direction=(1, 0, 0))
+    d = joints.drive(car)
+    assert d.position() == pytest.approx(0, abs=1e-6)
+    start = centre(car)
+    assert joints.set_position(d, 15)
+    assert d.position() == pytest.approx(15, abs=1e-4)
+    assert (centre(car) - start).Length == pytest.approx(15, abs=1e-4)
+    assert joints.set_position(d, -5)
+    assert d.position() == pytest.approx(-5, abs=1e-4)
+    assert solved(doc)
+
+
+def test_a_ball_has_no_one_number(doc):
+    a = box(doc, "Base", size=(20, 20, 10))
+    arm = box(doc, "Arm", size=(4, 4, 20), at=(40, 0, 0))
+    stick_on_top(a, arm, joints.BALL)
+    d = joints.drive(arm)
+    assert d.position() is None and not joints.set_position(d, 10)
+
+
+def test_the_car_lesson_wheel_starts_at_nought(doc):
+    from freecad.kids import lessons
+    _car, wheels = lessons.build_car(doc, 4)
+    assert joints.drive(wheels[0]).position() == pytest.approx(0, abs=1e-6)
+
+
 def test_a_ball_tilts_about_its_centre(doc):
     a = box(doc, "Base", size=(20, 20, 10))
     arm = box(doc, "Arm", size=(4, 4, 20), at=(40, 0, 0))
