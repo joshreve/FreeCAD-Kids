@@ -827,6 +827,11 @@ joints **Stick** (Fixed), **Hinge** (Revolute), **Slide** (Slider) and **Ball**;
 moving parts are **dragged**, solver live, plus a typed angle/distance; **Print
 lays joined parts out apart**, each piece on the bed.
 
+**Decided, not to do (2026-12-20):** FreeCAD mode keeps FreeCAD's own joint
+names (Fixed, Revolute, Slider, Ball); it does not show the kids' Stick,
+Hinge, Slide. A child who goes on to FreeCAD mode can work out the mapping;
+one who can't would not use FreeCAD's joints well anyway.
+
 **Probed (2026-12-19, headless, 26.3.0 and 1.1.1, same results):**
 - `doc.addObject("Assembly::AssemblyObject")` is an `App::Part` (origin +
   datums inside), `asm.newObject("Assembly::JointGroup", "Joints")`; joints are
