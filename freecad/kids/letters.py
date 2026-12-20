@@ -26,7 +26,7 @@ import os
 
 import FreeCAD
 
-from freecad.kids import roles
+from freecad.kids import joints, roles
 
 SKETCH = "Sketcher::SketchObject"
 EXTRUSION = "Part::Extrusion"
@@ -138,6 +138,7 @@ def write(sketch, text, size, font_name=None):
         sketch.setEditorMode(PROP, 2)
     setattr(sketch, PROP, json.dumps({"text": text, "size": max(MIN_SIZE, float(size)),
                                       "font": os.path.basename(font)}))
+    joints.after_redraw(sketch)       # joined letters stay joined
 
 
 def sketch_of(obj):

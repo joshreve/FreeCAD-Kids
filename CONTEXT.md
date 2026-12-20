@@ -138,7 +138,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **590 passing on both** (2026-12-19). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **600 passing on both** (2026-12-20). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -1015,6 +1015,29 @@ shown on the grounded part or a loose shape. GUI probe, both versions: car
 lesson Wheel 1 typed 90 (one "Turn" step, centred, still selected), Esc
 leaves it, a drag updates it live, two undos back to 0; a slide typed -15
 moves 15 mm along x (one "Slide" step).
+
+**Redrawn shapes keep their joints (2026-12-20, after 0.2.0; finishes A6d).**
+New words on joined Letters, or Resize on joined Letters or a drawing (also
+Round, Gap), broke the joint on both versions: kids mode writes the sketch
+again from scratch, so every face of the solid gets a new name, the joint's
+reference turns to `?Face14`, the joint is invalid and the other part stops
+following (writing the same words back does not mend it). Resize on a box
+was fine (its faces keep their names). Fix: `letters.write` and
+`outline.write` end with `joints.after_redraw(sketch)`: when a solid made
+from that sketch is joined, recompute and `repair`, which now first
+**rehooks** a broken joint (`_rehook`) before it takes it out. The old face
+is found from the joint's own frame, which keeps its last value: face frame
+= `Placement` times `Offset` inverse (a slide's turn, a flipped join's half
+turn); new face = the flat face whose plane axis is that frame's z, facing
+the other part (outward normals opposite; a top and a bottom share an axis;
+not for a Ball, which may be tilted), nearest the old centre. Face numbers
+are not used: 1.1 and 26.3 number a redrawn word's faces differently. A
+hinge or slide keeps how far it had turned or slid (`_where` before, then
+`set_position` after the solve: re-pointed, the solver swung a hinged word
+7 degrees). No match: the joint goes, as before. Live during a resize drag;
+undo and redo bring both back. GUI probe, both versions: Words ABC -> HELLO
+(one "Change letters" step), size handle dragged 10 -> 20 mm, the box stays
+on the first letter, hinge at 0, nothing invalid.
 
 **A6f done (2026-12-19).** The **Car with wheels** lesson (level 4, `car.svg`):
 `lessons.build_car` makes, through the kids API, a box grouped with two axles

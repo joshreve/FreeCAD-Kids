@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 
 import FreeCAD
 
-from freecad.kids import roles
+from freecad.kids import joints, roles
 
 #: How high a freshly drawn outline is lifted (mm).
 LIFT = 10.0
@@ -393,6 +393,7 @@ def write(sketch, ol):
     sketch.addConstraint(cons)
     _ensure_prop(sketch)
     setattr(sketch, PROP, ol.to_json())
+    joints.after_redraw(sketch)       # a joined drawing stays joined
 
 
 def _piece_starting_at(parts, ol, i, n):

@@ -693,3 +693,145 @@ def test_a_copy_of_a_joined_shape_is_not_joined(doc):
     copy, = build.duplicate([b])
     assert not joints.is_joined(copy) and joints.assembly_of(copy) is None
     assert len(joints.joints(doc)) == 2
+
+
+# --- redrawn shapes keep their joints ---------------------------------------
+#
+# New letters, or a drawing resized or rounded, are drawn again from scratch:
+# every face gets a new name and a joint on one loses it. The joint is put
+# back on the face it was on (or, when that face has gone, the nearest one
+# the same way round).
+
+def _on_top_of(part, obj):
+    return part.Shape.BoundBox.ZMin == pytest.approx(obj.Shape.BoundBox.ZMax, abs=1e-6)
+
+
+def test_new_letters_keep_a_part_joined_on_the_first_letter(doc):
+    from freecad.kids import letters
+    word = letters.make(doc, "HI")
+    lid = box(doc, "Lid", (2, 2, 2), at=(50, 0, 0))
+    joint = stick_on_top(word, lid)
+    for text in ("HELLO", "OHI", "I", "HI"):
+        letters.set_text(word, text)
+        assert joints.joints(doc) == [joint] and not joints.broken(joint)
+        first = min((s.BoundBox for s in word.Shape.Solids), key=lambda b: b.XMin)
+        x, y = centre(lid).x, centre(lid).y
+        assert first.XMin < x < first.XMax and first.YMin < y < first.YMax, text
+        assert _on_top_of(lid, word) and solved(doc)
+
+
+def test_bigger_letters_keep_their_joint_and_take_the_part_along(doc):
+    from freecad.kids import letters
+    word = letters.make(doc, "HI")
+    lid = box(doc, "Lid", (2, 2, 2), at=(50, 0, 0))
+    joint = stick_on_top(word, lid)
+    before = centre(lid)
+    letters.set_size(word, 20)
+    assert not joints.broken(joint) and solved(doc)
+    assert (centre(lid).x, centre(lid).y) == pytest.approx((2 * before.x, 2 * before.y), abs=1e-3)
+
+
+def test_letters_stuck_on_a_base_stay_on_it_with_new_words(doc):
+    from freecad.kids import letters
+    base = box(doc, "Base", (60, 20, 5))
+    word = letters.make(doc, "HI")
+    word.Placement.Base = V(0, 40, 0)
+    doc.recompute()
+    joint = stick_on_top(base, word, joints.HINGE)
+    letters.set_text(word, "HELLO")
+    assert not joints.broken(joint) and solved(doc)
+    assert _on_top_of(word, base)
+
+
+def test_a_drawing_stretched_keeps_a_side_hinge_on_the_same_side(doc):
+    from freecad.kids import outline
+    drawn = outline.make(doc, [(0, 0), (20, 0), (20, 10), (0, 10)])
+    flap = box(doc, "Flap", (2, 2, 2), at=(50, 0, 0))
+    RIGHT, LEFT = V(1, 0, 0), V(-1, 0, 0)
+    joint = joints.join(drawn, face(drawn, RIGHT), flap, face(flap, LEFT), joints.HINGE)
+    outline.scale(drawn, "x", 2.0)
+    assert not joints.broken(joint) and solved(doc)
+    assert flap.Shape.BoundBox.XMin == pytest.approx(drawn.Shape.BoundBox.XMax, abs=1e-6)
+
+
+def test_a_rounded_drawing_keeps_its_joint(doc):
+    from freecad.kids import outline
+    drawn = outline.make(doc, [(0, 0), (20, 0), (20, 10), (0, 10)])
+    lid = box(doc, "Lid", (2, 2, 2), at=(50, 0, 0))
+    joint = stick_on_top(drawn, lid)
+    outline.set_round(drawn, 2.0)
+    assert len(drawn.Shape.Faces) > 6                  # new faces, new names
+    assert not joints.broken(joint) and solved(doc) and _on_top_of(lid, drawn)
+
+
+def test_a_spun_drawing_made_taller_keeps_its_lid_on_top_not_underneath(doc):
+    """Its top and bottom lie the same way: the lid stays on the one facing it."""
+    from freecad.kids import outline
+    spun = outline.make_spun(doc, [(0, 0), (6, 0), (6, 20), (0, 20)], (0, 0), (0, 20))
+    lid = box(doc, "Lid", (2, 2, 2), at=(50, 0, 0))
+    joint = stick_on_top(spun, lid)
+    outline.scale(spun, "y", 3.0)
+    assert not joints.broken(joint) and solved(doc)
+    assert spun.Shape.BoundBox.ZLength == pytest.approx(60, abs=1e-6)
+    assert _on_top_of(lid, spun)
+
+
+def test_undo_puts_the_old_letters_and_joint_back(doc):
+    from freecad.kids import letters
+    doc.UndoMode = 1
+    word = letters.make(doc, "HI")
+    lid = box(doc, "Lid", (2, 2, 2), at=(50, 0, 0))
+    joint = stick_on_top(word, lid)
+    before = centre(lid)
+    doc.openTransaction("Change letters")
+    letters.set_text(word, "OHI")
+    doc.commitTransaction()
+    doc.undo()
+    doc.recompute()
+    assert letters.text_of(word) == "HI" and not joints.broken(joint) and solved(doc)
+    assert centre(lid).isEqual(before, 1e-6)
+
+
+def test_new_letters_on_a_hinge_keep_how_far_it_had_turned(doc):
+    """The words are the part that turns: the solver must not swing them."""
+    from freecad.kids import build, letters
+    word = letters.make(doc, "ABC", 5, 0.75)
+    lid = box(doc, "Lid", (3, 3, 3), at=(80, 0, 0))
+    build.join(word, face(word, UP), lid, face(lid, DOWN), joints.HINGE)
+    assert joints.set_position(joints.drive(word), 30)
+    letters.set_text(word, "HELLO")
+    assert joints.drive(word).position() == pytest.approx(30, abs=1e-6)
+    letters.set_size(word, 12)
+    assert joints.drive(word).position() == pytest.approx(30, abs=1e-6)
+    assert solved(doc)
+
+
+def test_new_letters_on_a_slide_keep_how_far_they_had_slid(doc):
+    from freecad.kids import build, letters
+    track = box(doc, "Track", (60, 10, 4))
+    word = letters.make(doc, "HI")
+    word.Placement.Base = V(0, 40, 0)
+    doc.recompute()
+    build.join(word, face(word, DOWN), track, face(track, UP), joints.SLIDE, (1, 0, 0))
+    d = joints.drive(word)
+    assert joints.set_position(d, 7)
+    letters.set_text(word, "HELLO")
+    assert joints.drive(word).position() == pytest.approx(7, abs=1e-6) and solved(doc)
+
+
+def test_letters_joined_upside_down_stay_upside_down_with_new_words(doc):
+    """Joined by their top face, the words were turned over (Offset2 is a half
+    turn): the joint finds the top again, not the bottom."""
+    from freecad.kids import build, letters
+    base = box(doc, "Base", (60, 20, 5))
+    word = letters.make(doc, "HI")
+    word.Placement.Base = V(0, 40, 0)
+    doc.recompute()
+    joint = build.join(word, face(word, UP), base, face(base, UP), joints.STICK)
+    assert not joint.Offset2.isIdentity()
+    assert _on_top_of(word, base) and face(word, DOWN)      # it is upside down
+    letters.set_text(word, "HELLO")
+    assert not joints.broken(joint) and solved(doc)
+    assert _on_top_of(word, base)
+    top = word.Shape.getElement(joint.Reference2[1][0])
+    assert top.normalAt(0, 0).isEqual(DOWN, 1e-6)       # its own top, now facing down

@@ -646,6 +646,9 @@ def move_together(obj, delta):
 #
 # - Resize keeps the joints: a joint's frames follow its faces on recompute,
 #   and recomputing the assembly solves it, so the parts move to fit.
+#   Letters and drawings are drawn again from scratch (new words, Resize,
+#   Round, Gap), which renames every face: ``after_redraw`` puts the joint
+#   back on the face it was on (``_rehook``).
 # - Hole, Group, Ungroup, Spin and Lift drop the shape's joints first (build):
 #   the result is a different shape, or one that cannot be joined.
 # - Delete, by any route (FreeCAD's own Delete removes a deleted part's
@@ -676,18 +679,96 @@ def broken(joint):
     return False
 
 
+def _local_faces(obj):
+    """(name, face) of obj's shape in its own coordinates, as a joint frame is."""
+    shape = obj.Shape.copy()
+    shape.Placement = App.Placement()
+    return [("Face%d" % i, f) for i, f in enumerate(shape.Faces, 1)]
+
+
+def _flat_along(face, axis):
+    """True for a flat face whose own axis is ``axis`` (a joint's frame
+    points along the plane's axis, which is not always its outward side)."""
+    try:
+        return face.Surface.TypeId == "Part::GeomPlane" and face.Surface.Axis.dot(axis) > 0.999
+    except Exception:
+        return False
+
+
+def _rehook(joint):
+    """Put a joint whose shape was redrawn (new letters, a resized drawing)
+    back on that shape, on the flat face nearest to where it was that lies
+    the same way and still faces the other part (a top and a bottom share
+    an axis). Face numbers can't be trusted: FreeCAD 1.1 and 26.3 number a
+    redrawn shape's faces differently. Returns False when a side can't be
+    put back."""
+    # Each Placement is the face's frame times its Offset (a slide's turn, a
+    # flipped join's half turn): take the Offset off to get the face back.
+    sides = (("Reference1", joint.Placement1.multiply(joint.Offset1.inverse())),
+             ("Reference2", joint.Placement2.multiply(joint.Offset2.inverse())))
+    for k, (prop, frame) in enumerate(sides):
+        obj, subs = getattr(joint, prop)
+        if not any("?" in s for s in subs or []):
+            continue
+        name = subs[0].lstrip("?")
+        if "." in name or not name.startswith("Face"):
+            return False
+        if obj is None or joint.Document.getObject(obj.Name) is not obj:
+            return False
+        axis = frame.Rotation.multVec(App.Vector(0, 0, 1))
+        flat = [(n, f) for n, f in _local_faces(obj) if _flat_along(f, axis)]
+        other, other_subs = getattr(joint, sides[1 - k][0])
+        facing = None
+        if kind_of(joint) != BALL and other_subs and "?" not in other_subs[0]:
+            facing = _outward(other, other_subs[0])      # a ball part may be tilted
+        if facing is not None:
+            out = {n: _outward(obj, n) for n, _f in flat}
+            flat = [(n, f) for n, f in flat
+                    if out[n] is not None and out[n].dot(facing) < -0.999]
+        if not flat:
+            return False
+        new = min(flat, key=lambda nf: (nf[1].CenterOfMass - frame.Base).Length)[0]
+        setattr(joint, prop, [obj, [new, new]])
+    joint.recompute()
+    return not broken(joint)
+
+
+def _try_rehook(joint):
+    try:
+        return _rehook(joint)
+    except Exception:
+        return False
+
+
+def after_redraw(sketch):
+    """After kids mode wrote a sketch again (new letters, a resized or rounded
+    drawing), keep the joints of the shapes made from it. The face a joint was
+    on gets a new name when its sketch is drawn again, so the joint loses it;
+    ``repair`` finds it again. The caller owns the transaction."""
+    if any(is_joined(o) for o in sketch.InList):
+        sketch.Document.recompute()
+        repair(sketch.Document)
+
+
 def repair(doc):
-    """Take broken joints and grounds out of the kids assembly and tidy it.
-    Returns how many joints went. The caller owns the transaction."""
+    """Put back joints whose shape was redrawn, take broken joints and grounds
+    out of the kids assembly and tidy it. Returns how many joints went. The
+    caller owns the transaction."""
     asm = kids_assembly(doc)
     if asm is None:
         return 0
     group = joint_group(asm)
-    gone = 0
+    gone, keep = 0, []
     for obj in list(group.Group) if group is not None else []:
         if is_joint(obj) and broken(obj):
-            doc.removeObject(obj.Name)
-            gone += 1
+            # A hinge or slide is free to move, and the solver uses that
+            # freedom when a face moves: put it back where it was after.
+            was = _where(obj)
+            if _try_rehook(obj):
+                keep.append((obj.Name, was))
+            else:
+                doc.removeObject(obj.Name)
+                gone += 1
         elif is_ground(obj):
             target = obj.ObjectToGround
             if target is None or doc.getObject(target.Name) is not target:
@@ -696,8 +777,37 @@ def repair(doc):
     _tidy(asm)
     if doc.getObject(name) is not None:
         asm.solve()
+        for joint_name, (d, value) in ((n, w) for n, w in keep if w is not None):
+            if doc.getObject(joint_name) is not None:
+                set_position(d, value)
     dress(doc)
     return gone
+
+
+def _drive_of(joint):
+    """The Drive of one joint: its side nearer the ground stays. None for a
+    joint with no ground."""
+    a, b = parts_of(joint)
+    root = ground_of(a) if a is not None else None
+    if root is None or b is None:
+        return None
+    tree = _tree(root)
+    for mover, anchor in ((b, a), (a, b)):
+        if tree.get(mover.Name, (None, None))[0] is joint:
+            return Drive(joint, anchor, mover)
+    return None
+
+
+def _where(joint):
+    """(drive, position) of a hinge or slide as it is now, else None."""
+    if kind_of(joint) not in (HINGE, SLIDE):
+        return None
+    try:
+        d = _drive_of(joint)
+        value = d.position() if d is not None else None
+    except Exception:
+        return None
+    return None if value is None else (d, value)
 
 
 class Keeper:
