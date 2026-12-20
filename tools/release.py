@@ -42,12 +42,12 @@ def _py_version(name):
 
 
 def _read(path):
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8", newline="") as f:     # line endings kept as they are
         return f.read()
 
 
 def _write(path, text):
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
+    with open(path, "w", encoding="utf-8", newline="") as f:
         f.write(text)
 
 
