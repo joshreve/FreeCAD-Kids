@@ -49,7 +49,7 @@ freecad/kids/
                 (Decision: doc.open_action, GUI-free.)
   printing.py   Export for printing: 3MF a part per colour, or STL (GUI-free).
                 printui.py: the Print button, bed check, save dialog.
-  lessons.py    Lessons (data, build, copy to start) and reading files unopened.
+  lessons.py    Lessons (data, build, copy to start, what to show) and reading files unopened.
                 tools/make_lessons.py writes resources/lessons/*.FCStd.
   ruler.py      The ruler: two clicks, the distance (and across/deep/up).
   gallery.py    The start gallery (New...): fresh, open, lessons, recent.
@@ -95,11 +95,11 @@ freecad/kids/
 | 1 | Blocks | `Part::MultiFuse` over boxes on a lattice | Part | A3d |
 | 2 | **Shapes** | Part primitives; booleans | Part | A1, A2 |
 | 3 | Draw & Lift | real `Sketcher::SketchObject` + extrusion / revolution | Sketcher | A3a-c |
-| 4 | Build | `Assembly::AssemblyObject` + stock joints | Assembly | A6, started 2026-12-19 |
+| 4 | Build | `Assembly::AssemblyObject` + stock joints | Assembly | A6, shipped in 0.2.0 (but A6e) |
 
 *Since 2026-12-17 (user decision) the picker offers Blocks and Shapes only:
 Draw & Lift is part of Shapes. Files stamped level 3 still open, shown as
-Shapes.*
+Shapes. Since 2026-12-19 it offers Build (level 4) too.*
 
 Each level is anchored to a real workbench so outgrowing it is an upgrade, not a
 dead end. **Not one mode per workbench** — most workbenches have no child
@@ -138,7 +138,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **577 passing on both** (2026-12-19). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **586 passing on both** (2026-12-19). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -702,7 +702,7 @@ the config (tried) still made separate objects in PrusaSlicer. OrcaSlicer's
 `--export-3mf` crashes from the command line, so what it does with the
 extruders is not measured. Bambu Studio is out of scope (user decision 2026-12-17: open-source slicers are the target).
 
-**Start gallery and lessons (2026-12-16).** `lessons.py`: three lessons, one
+**Start gallery and lessons (2026-12-16; the car, level 4, in A6f).** `lessons.py`: three lessons, one
 per level (tower: four blocks; house: a box with a roof sized through the
 real Resize handles; vase: empty, level 3). `build` makes each through the
 kids API; `tools/make_lessons.py` saves them to `resources/lessons` (rerun
@@ -869,8 +869,10 @@ lays joined parts out apart**, each piece on the bed.
   Resize, Hole, Group/Ungroup, Duplicate, Mirror, Align, Drop, delete: keep
   or drop joints soundly.
 - **A6e — Print apart.** Each rigid piece (stuck parts together) laid out
-  flat on the bed, colours kept.
+  flat on the bed, colours kept. *(User 2026-12-19: last, after 0.2.0; a
+  competent grown-up can export a multi-part toy meanwhile.)*
 - **A6f — lesson (a car with turning wheels), tour, docs, release 0.2.0.**
+  *(Done 2026-12-19; see below.)*
 
 **A6a done (2026-12-19).** `joints.py`: `join(a, face_a, b, face_b, kind,
 direction=None)` raises `JoinError` with a child's reason (same shape, not
@@ -999,6 +1001,47 @@ both follow them):
   frames' handedness). Unjoin, flip, join again.
 - Duplicate was already right: the copy lands outside the assembly,
   unjoined.
+
+**A6f done (2026-12-19).** The **Car with wheels** lesson (level 4, `car.svg`):
+`lessons.build_car` makes, through the kids API, a box grouped with two axles
+(`Car`), and four wheels (`Wheel 1-4`: a cylinder with two opposite notches
+cut, so turning shows; opposite, so the flat side's middle stays the hinge
+point), Wheel 1 hinged on the front axle end. Six steps: drag that wheel,
+Join + Hinge a loose one (flat top, then an axle end), right-drag to turn
+round for the far side, Move the car (the wheels come), colour. The gallery
+offers only the lessons at or under the ceiling (`lessons.offered`); four
+tiles fill its row. The tour adds **Make it move** at level 4, and its picker
+step names Build when the picker offers it (`steps_for(..., offered)`).
+`tools/release.py` now also tracks and bumps `__version__` and
+`doc.APP_VERSION` (five places). Found and fixed by GUI-probing the lesson
+on both FreeCADs:
+
+- **1.1 opens a headless-saved file with an assembly all hidden** (the
+  assembly and everything in it; 26.3 shows it). Lesson files are made
+  headless, so `gallery._look_at_it` shows `lessons.to_show(doc)` (the
+  child's shapes, not group operands; the assembly, joints and grounds).
+- **Such a file's joints come back with a view Proxy of 0**: `dress` took that
+  as dressed, and the joint failed ("'int' object has no attribute
+  'redrawJointPlacements'"). `dress` now redresses any proxy without
+  `attach`, and calls `attach` itself if setting the Proxy did not (1.1 does
+  not; 26.3 does). `_look_at_it` dresses a lesson as it opens.
+- **26.3's GroundedJoint makes its part's Placement read-only**
+  (`setReadOnly`; 1.1 does not), and FreeCAD's Transform tool then closes at
+  once: Move did nothing on a toy's grounded part (the car). `joints.unlock`
+  lifts it for the move, **before** `Std_TransformManip` starts, and
+  `_end_follow` locks it again if the part is still grounded.
+- **1.1 picks the edge of a small face** (an axle end, 6 mm across, from the
+  lesson's view) before the face: `joinpick.pick(view, pos, element)` takes
+  the first Face (Edge for Slide's third click) of the nearest shape along
+  the ray, never a shape behind it.
+
+GUI probe (both versions, scratch profiles): the gallery shows four lessons;
+the car opens at Build on step 1; the wheel shows the open hand and turns
+(one "Turn" step); a loose wheel joins by real clicks (one "Join" step) onto
+the axle end, centred; Move on the car carries every joined wheel ("Move
+Car"); no invalid objects. Print (headless) makes the car one piece in
+place. On 1.1 the main window grab shows noise where the 3D view is: judge
+1.1 probes by numbers, not screenshots.
 
 ## Release
 

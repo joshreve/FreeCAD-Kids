@@ -231,12 +231,19 @@ def dress(doc):
     jo = _joint_object()
     for obj in doc.Objects:
         vo = getattr(obj, "ViewObject", None)
-        if vo is None or getattr(vo, "Proxy", None) is not None:
+        # A file saved without a GUI brings its joints back with a Proxy of 0.
+        if vo is None or callable(getattr(getattr(vo, "Proxy", None), "attach", None)):
             continue
         if is_joint(obj):
             jo.ViewProviderJoint(vo)
         elif is_ground(obj):
             jo.ViewProviderGroundedJoint(vo)
+        else:
+            continue
+        # Replacing a Proxy of 0, FreeCAD 1.1 does not attach the new one
+        # (26.3 does): attach it, or its markers are missing and it errors.
+        if not hasattr(vo.Proxy, "app_obj"):
+            vo.Proxy.attach(vo)
 
 
 def _ground(obj, asm):
@@ -560,6 +567,22 @@ class Motion:
         self._put(self.start)
         if self.asm is not None:
             self.asm.solve()
+
+
+def unlock(obj):
+    """Let FreeCAD's own move tool (Move) take ``obj``; returns what locks it
+    again. FreeCAD 26.3's grounded joint makes its part's Placement read-only,
+    and that tool then closes at once (measured; 1.1 does not lock it). Move
+    moves the whole toy, so the ground stays where it was relative to it."""
+    if "ReadOnly" not in obj.getPropertyStatus("Placement"):
+        return lambda: None
+    obj.setPropertyStatus("Placement", "-ReadOnly")
+
+    def lock():
+        with contextlib.suppress(Exception):    # deleted meanwhile: nothing to lock
+            if grounds_of(obj):
+                obj.setPropertyStatus("Placement", "ReadOnly")
+    return lock
 
 
 def move_together(obj, delta):

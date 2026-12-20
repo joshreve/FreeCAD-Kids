@@ -15,7 +15,8 @@ def _release():
 
 def test_every_version_agrees():
     release = _release()
-    assert len(release.versions()) == 3          # package, preference pack, pyproject
+    assert len(release.versions()) == 5    # package, preference pack, pyproject, two in code
+    assert None not in release.versions().values()
     assert release.version()
 
 

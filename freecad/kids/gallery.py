@@ -104,10 +104,11 @@ class Gallery(QtWidgets.QFrame):
             _tile("Start fresh", _icon("new.svg"), "A new, empty model", self.fresh),
             _tile("Open...", _icon("open.svg"), "Open something you saved", self.open_file),
         ])
+        from freecad.kids import modes
         self._row(layout, "Lessons", [
             _tile(lesson.title, _icon(lesson.icon), lesson.blurb,
                   lambda _c=False, k=lesson.key: self.lesson(k))
-            for lesson in lessons.LESSONS])
+            for lesson in lessons.offered(modes.ceiling())])
         recent = lessons.recent_files(recent_paths())
         if recent:
             self._row(layout, "Your things", [
@@ -188,9 +189,18 @@ class Gallery(QtWidgets.QFrame):
 
 def _look_at_it():
     """A lesson file carries no view (made headless), so it opened looking
-    straight down: turn to the corner view and frame what is there."""
+    straight down: turn to the corner view and frame what is there. FreeCAD
+    1.1 opens such a file with an assembly in it all hidden: show what the
+    child should see (lessons.to_show)."""
     gui_doc = FreeCADGui.ActiveDocument
     view = getattr(gui_doc, "ActiveView", None) if gui_doc else None
+    doc = FreeCAD.ActiveDocument
+    if doc is not None and lessons.lesson_of(doc) is not None:
+        from freecad.kids import joints
+        joints.dress(doc)                    # made headless: no joint markers yet
+        for obj in lessons.to_show(doc):
+            if getattr(obj, "ViewObject", None) is not None:
+                obj.ViewObject.Visibility = True
     if view is not None and hasattr(view, "viewIsometric"):
         view.viewIsometric()
         if FreeCAD.ActiveDocument is not None and FreeCAD.ActiveDocument.Objects:

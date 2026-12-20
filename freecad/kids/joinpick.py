@@ -87,11 +87,14 @@ def shape_at(doc, info):
     return obj
 
 
-def pick(view, coin_pos):
+def pick(view, coin_pos, element=None):
     """(shape, info) under the mouse, looking past the joint markers: the
     stock padlock and joint frames are drawn on top of everything, and a
-    child aiming at the shape behind one means the shape. (None, None) if
-    no shape is there."""
+    child aiming at the shape behind one means the shape. With ``element``
+    ("Face" or "Edge"), the first one of those on that same shape: an edge
+    is picked a few pixels wide, and a small face (an axle's end) can be all
+    edge to a child's click (measured on 1.1). (None, None) if no shape is
+    there."""
     doc = FreeCAD.ActiveDocument
     if doc is None:
         return None, None
@@ -103,12 +106,20 @@ def pick(view, coin_pos):
     if not hits:
         one = view.getObjectInfo(at)
         hits = [one] if one else []
+    first = None
     for info in hits:
         obj = doc.getObject(info.get("Object", ""))
         if obj is not None and (joints.is_joint(obj) or joints.is_ground(obj)):
             continue
-        return shape_at(doc, info), info
-    return None, None
+        if first is None:
+            first = info
+        elif info.get("Object") != first.get("Object"):
+            break                                   # never through to a shape behind
+        if element is None or str(info.get("Component", "")).startswith(element):
+            return shape_at(doc, info), info
+    if first is None:
+        return None, None
+    return shape_at(doc, first), first
 
 
 class JoinPicker(QtCore.QObject):
@@ -220,7 +231,8 @@ class JoinPicker(QtCore.QObject):
         self.on_hint(self.hint())
 
     def _clicked(self, event):
-        obj, info = pick(self.view, self.maths.coin_pos(event))
+        edge = self.kind == joints.SLIDE and self.second is not None
+        obj, info = pick(self.view, self.maths.coin_pos(event), "Edge" if edge else "Face")
         if obj is None:
             self.on_hint(self.hint() if self.first is None else NOT_A_SIDE)
             return

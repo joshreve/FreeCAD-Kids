@@ -7,7 +7,7 @@ def titles(steps):
 
 
 def test_every_level_starts_with_welcome_and_ends_with_the_way_out():
-    for level in (1, 2, 3):
+    for level in (1, 2, 3, 4):
         steps = w.steps_for(level)
         assert steps[0].title == "Welcome to kids mode"
         assert steps[-1].target == w.SWITCH
@@ -28,7 +28,18 @@ def test_level_1_talks_about_blocks():
 
 def test_steps_are_short_enough_to_read():
     for step in w.STEPS:
-        assert len(step.text.split()) <= 40 and len(step.title) <= 30
+        for text in (step.text, step.text_blocks, step.text_build):
+            assert len(text.split()) <= 40
+        assert len(step.title) <= 30
+
+
+def test_build_is_shown_only_where_it_is_offered():
+    assert "Make it move" in titles(w.steps_for(4))
+    assert "Make it move" not in titles(w.steps_for(2))
+    (picker,) = [s for s in w.steps_for(2) if s.target == w.PICKER]
+    assert "Build" in picker.text                    # the picker offers it
+    (picker,) = [s for s in w.steps_for(2, offered=[1, 2]) if s.target == w.PICKER]
+    assert "Build" not in picker.text                # a ceiling of Shapes
 
 
 def test_level_1_names_only_the_tools_it_offers():

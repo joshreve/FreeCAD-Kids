@@ -4,8 +4,10 @@
     python tools/release.py bump 0.2.0     # set the version and today's date
     python tools/release.py zip            # dist/freecad-kids-<version>.zip
 
-The version lives in three places that must agree: package.xml (the package
-and its preference pack, which the Addon Manager reads) and pyproject.toml.
+The version lives in five places that must agree: package.xml (the package
+and its preference pack, which the Addon Manager reads), pyproject.toml,
+``freecad.kids.__version__`` and ``freecad.kids.doc.APP_VERSION`` (stamped
+into every kids file's Meta).
 ``zip`` packs the committed tree with ``git archive``, so the files marked
 ``export-ignore`` in .gitattributes (tests, probes, developer notes) are left
 out, as they are from GitHub's own zips; the folder inside is
@@ -21,6 +23,9 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGE = os.path.join(ROOT, "package.xml")
 PYPROJECT = os.path.join(ROOT, "pyproject.toml")
+#: Python files holding the version as ``NAME = "x.y.z"``.
+PY_VERSIONS = ((os.path.join(ROOT, "freecad", "kids", "__init__.py"), "__version__"),
+               (os.path.join(ROOT, "freecad", "kids", "doc.py"), "APP_VERSION"))
 #: Files that must not ship with a placeholder left in them.
 PLACEHOLDER = "REPLACE_ME"
 PLACEHOLDER_FILES = ("package.xml", "README.md", os.path.join("docs", "INSTALL.md"))
@@ -30,6 +35,10 @@ _VERSION_TAG = re.compile(r"<version>([^<]*)</version>")
 _DATE_TAG = re.compile(r"<date>([^<]*)</date>")
 _PYPROJECT_VERSION = re.compile(r'^version\s*=\s*"([^"]*)"', re.M)
 _SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+
+
+def _py_version(name):
+    return re.compile(r'^%s\s*=\s*"([^"]*)"' % name, re.M)
 
 
 def _read(path):
@@ -49,6 +58,9 @@ def versions():
         found["package.xml #%d" % i] = v.strip()
     m = _PYPROJECT_VERSION.search(_read(PYPROJECT))
     found["pyproject.toml"] = m.group(1) if m else None
+    for path, name in PY_VERSIONS:
+        m = _py_version(name).search(_read(path))
+        found["%s %s" % (os.path.basename(path), name)] = m.group(1) if m else None
     return found
 
 
@@ -105,6 +117,8 @@ def bump(new, today=None):
     pkg = _DATE_TAG.sub("<date>%s</date>" % today, pkg)
     _write(PACKAGE, pkg)
     _write(PYPROJECT, _PYPROJECT_VERSION.sub('version = "%s"' % new, _read(PYPROJECT), count=1))
+    for path, name in PY_VERSIONS:
+        _write(path, _py_version(name).sub('%s = "%s"' % (name, new), _read(path), count=1))
 
 
 def make_zip():

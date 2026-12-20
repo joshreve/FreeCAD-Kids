@@ -64,8 +64,22 @@ LESSONS = (
         "Click Outline and drag the dots to change its shape.",
         "Pick a Colour, then press Print.",
     )),
+    Lesson("car", "Car with wheels", 4, "car.svg", "Join wheels that turn", (
+        "Here is a car with one wheel on. Drag that wheel round: it turns!",
+        "Click a loose wheel, then Join on the bar. Pick Hinge on the row below.",
+        "Click the wheel's flat top, then the end of an axle. On it goes!",
+        "Right-drag to turn round the car. Put the last two wheels on the far side.",
+        "Click the car and Move it. The wheels come too.",
+        "Give the car and each wheel a Colour.",
+    )),
 )
 BY_KEY = {lesson.key: lesson for lesson in LESSONS}
+
+
+def offered(ceiling=None):
+    """The lessons a child may start: none above the level ceiling (a car
+    lesson opened at Shapes would have no Join)."""
+    return [lesson for lesson in LESSONS if ceiling is None or lesson.level <= ceiling]
 
 
 def template_path(key):
@@ -110,6 +124,8 @@ def build(doc, key):
         top = bbox.tight(roof.Shape)
         roof.Placement.Base += FreeCAD.Vector(
             box.Center.x - top.Center.x, box.Center.y - top.Center.y, box.ZMax - top.ZMin)
+    elif key == "car":
+        build_car(doc, lesson.level)
     doc.Meta = dict(doc.Meta or {}, **{META_LESSON: key})
     doc.recompute()
     return doc
@@ -129,6 +145,99 @@ def sizing_roof(roof, house_box, height=15.0):
             target = house_box.YLength
         sizing.set_length(roof, handle, target)
         roof.Document.recompute()
+
+
+def _shape(doc, key, label, level, at=(0, 0), **sizes):
+    from freecad.kids import catalog, placement
+    obj = placement.create(doc, catalog.BY_KEY[key], at=at, level=level)
+    for name, value in sizes.items():
+        setattr(obj, name, value)
+    obj.Label = label
+    doc.recompute()
+    return obj
+
+
+def build_car(doc, level):
+    """A car (a box grouped with two axles through it) with one wheel hinged
+    on an axle end and three loose wheels in front, all made as a child
+    would: shelf shapes, Hole, Group, Join. A wheel is a cylinder with a
+    notch cut either side, so it can be seen turning; the notches are
+    opposite, so its flat side's middle is still the wheel's middle (where
+    the hinge goes)."""
+    import FreeCAD
+    from FreeCAD import Vector
+
+    from freecad.kids import build, joints
+
+    body = _shape(doc, "Box", "Body", level, Length=60, Width=30, Height=14)
+    body.Placement.Base = Vector(0, 0, 5)
+    axles = []
+    for x in (12, 48):
+        axle = _shape(doc, "Cylinder", "Axle", level, Radius=3, Height=40)
+        axle.Placement = FreeCAD.Placement(Vector(x, -5, 8), FreeCAD.Rotation(Vector(1, 0, 0), -90))
+        axles.append(axle)
+    doc.recompute()
+    car = build.group([body] + axles)
+    car.Label = "Car"
+    wheels = [_wheel(doc, level, (x, -40), "Wheel %d" % n)
+              for n, x in enumerate((12, 5, 30, 55), 1)]
+    joints.join(car, axle_end(car, 12, -1), wheels[0], flat_top(wheels[0]), joints.HINGE)
+    doc.recompute()
+    return car, wheels
+
+
+def _wheel(doc, level, at, label):
+    from FreeCAD import Vector
+
+    from freecad.kids import build
+    wheel = _shape(doc, "Cylinder", "Tyre", level, at=at, Radius=8, Height=6)
+    middle = wheel.Shape.BoundBox.Center
+    notches = []
+    for side in (-1, 1):
+        notch = _shape(doc, "Box", "Notch", level, Length=4, Width=4, Height=8)
+        notch.Placement.Base = Vector(middle.x - 2, middle.y + side * 8 - 2, -1)
+        notches.append(notch)
+    doc.recompute()
+    build.set_hole(notches, True)
+    group = build.group([wheel] + notches)
+    group.Label = label
+    doc.recompute()
+    return group
+
+
+def _planes(obj):
+    for i, f in enumerate(obj.Shape.Faces, 1):
+        if f.Surface.__class__.__name__ == "Plane":
+            yield "Face%d" % i, f
+
+
+def flat_top(obj):
+    """The biggest face of ``obj`` that faces straight up."""
+    return max(((name, f) for name, f in _planes(obj) if f.normalAt(0, 0).z > 0.99),
+               key=lambda nf: nf[1].Area)[0]
+
+
+def axle_end(car, x, side):
+    """The car's axle end at ``x`` on the ``side`` (-1 front, 1 back)."""
+    for name, f in _planes(car):
+        n = f.normalAt(0, 0)
+        if abs(f.CenterOfMass.x - x) < 1e-6 and n.y * side > 0.99:
+            return name
+    raise ValueError("no axle end at x=%s" % x)
+
+
+def to_show(doc):
+    """What a child sees in a lesson file: its shapes (not a group's
+    operands), and the assembly with its joints. The files are made
+    headless, so they carry no view; FreeCAD 1.1 then opens a file with an
+    assembly in it with everything hidden (measured), and 26.3 does not."""
+    from freecad.kids import joints, tiers
+    out = [o for o in tiers.visible(doc) if hasattr(o, "Shape")]
+    for obj in doc.Objects:
+        if (obj.TypeId in tiers.CONTAINER_TYPES or joints.is_joint(obj)
+                or joints.is_ground(obj)) and obj not in out:
+            out.append(obj)
+    return out
 
 
 # -- starting one ------------------------------------------------------------------------

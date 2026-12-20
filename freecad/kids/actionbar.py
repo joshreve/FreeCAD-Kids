@@ -614,6 +614,7 @@ class Controller(QtCore.QObject):
         self.join_kind = joints.STICK   # the kind Join starts with: the last one used
         self.dragger = None             # drags joined parts (level 4)
         self.follower = None            # keeps a joined toy together during Move
+        self.relock = None              # locks a grounded part again after Move
         self.timer = QtCore.QTimer(self)
         self.timer.timeout.connect(self._tick)
         self.timer.start(100)
@@ -837,14 +838,15 @@ class Controller(QtCore.QObject):
             return
         if self.mode in HANDLED:
             self.end_resize()
-        FreeCADGui.Selection.clearSelection()
-        FreeCADGui.Selection.addSelection(self.obj)
-        FreeCADGui.runCommand("Std_TransformManip", 0)
-        self.mode = MOVING
         self._end_follow()
         if joints.is_joined(self.obj):
             from freecad.kids import jointdrag
             self.follower = jointdrag.Follower(self.obj)
+            self.relock = joints.unlock(self.obj)   # before the tool looks at it
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.Selection.addSelection(self.obj)
+        FreeCADGui.runCommand("Std_TransformManip", 0)
+        self.mode = MOVING
         self._set_numbers(self._position_numbers())
         self.bar.numbers_btn.blockSignals(True)
         self.bar.numbers_btn.setChecked(show_numbers())
@@ -866,6 +868,9 @@ class Controller(QtCore.QObject):
         if self.follower is not None:
             self.follower.remove()
             self.follower = None
+        if self.relock is not None:
+            self.relock()
+            self.relock = None
 
     def _may_drag(self):
         """Joined parts drag at level 4 while nothing else is running."""

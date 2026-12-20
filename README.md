@@ -33,9 +33,11 @@ than a dead end — you open *the same file* in the grown-up tool.
 | 3 | Draw & Lift | `Sketcher::SketchObject` + extrusion | Sketcher |
 | 4 | Build | `App::Part` + Assembly joints | Assembly |
 
-Levels 1–3 ship (the level picker offers Blocks and Shapes; Draw & Lift is
-part of Shapes); level 4 is a candidate. Level is stored per document and capped per user by a
-ceiling, so a teacher can pin a class to one level without touching files.
+All four ship: the level picker offers Blocks, Shapes (Draw & Lift is part of
+Shapes) and Build. Build is Shapes plus joining shapes so they move: Stick,
+Hinge, Slide and Ball, made as ordinary Assembly joints. Level is stored per
+document and capped per user by a ceiling, so a teacher can pin a class to one
+level without touching files.
 
 ## What a child sees in someone else's file
 
@@ -72,11 +74,15 @@ Maintainers: [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Status
 
-Version 0.1.0, the first release. Levels 1–3 work end to end: Blocks; a shelf of primitives, ready-made
-outlines and letters; Draw & Lift with curves and spinning. Every shape can
-be moved, resized, coloured, made a hole, grouped, duplicated, aligned,
-mirrored and dropped to the floor. Files open in the right mode, and the
-interchangeability contract is implemented and under test.
+Version 0.2.0. Every level works end to end: Blocks; a shelf of primitives, ready-made
+outlines and letters; Draw & Lift with curves and spinning; Build, where
+shapes are joined (Stick, Hinge, Slide, Ball) and a moving part is dragged
+round or along with the solver live. Every shape can be moved, resized,
+coloured, made a hole, grouped, duplicated, aligned, mirrored and dropped to
+the floor; a joined toy moves, drops and lines up as one. Files open in the
+right mode, and the interchangeability contract is implemented and under
+test. Print makes a joined toy as it stands, in one piece; laying its moving
+parts out apart on the bed is planned.
 
 ## Development
 

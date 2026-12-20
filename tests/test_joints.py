@@ -389,6 +389,33 @@ def test_the_picker_only_offers_shapes(doc):
     assert joinpick.shape_at(doc, {"Object": joints.joints(doc)[0].Name}) is None
 
 
+class _View:
+    def __init__(self, hits):
+        self.hits = hits
+
+    def getObjectsInfo(self, at):  # noqa: N802 (FreeCAD API)
+        return self.hits
+
+
+def test_the_picker_looks_past_an_edge_to_the_side_behind_it(doc):
+    from freecad.kids import joinpick
+    a, b = box(doc, "A"), box(doc, "B", at=(30, 0, 0))
+    stick_on_top(a, b)
+    FreeCAD.setActiveDocument(doc.Name)
+    ground = next(o for o in doc.Objects if joints.is_ground(o)).Name
+    hit = [{"Object": ground}, {"Object": "B", "Component": "Edge3"},
+           {"Object": "B", "Component": "Face2"}, {"Object": "A", "Component": "Face6"}]
+    def got(hits, element):
+        obj, info = joinpick.pick(_View(hits), (5, 5), element)
+        return obj.Name, info["Component"]
+    assert got(hit, "Face") == ("B", "Face2")          # past the padlock and the edge
+    assert got(hit, "Edge") == ("B", "Edge3")
+    assert got(hit, None) == ("B", "Edge3")            # what is nearest
+    # Never through to a shape behind: the child clicked B's edge.
+    assert got([hit[1], hit[3]], "Face") == ("B", "Edge3")
+    assert joinpick.pick(_View([{"Object": ground}]), (5, 5), "Face") == (None, None)
+
+
 # --- moving (A6c) --------------------------------------------------------------
 
 def _door(doc, kind=joints.HINGE):
@@ -400,6 +427,20 @@ def _door(doc, kind=joints.HINGE):
     side = V(1, 0, 0)
     joints.join(b, face(b, side), c, face(c, -side), joints.STICK)
     return a, b, c
+
+
+def test_move_may_take_the_grounded_part_and_gives_the_lock_back(doc):
+    a, b, _c = _door(doc)
+    assert joints.ground_of(b) == a
+    locked = "ReadOnly" in a.getPropertyStatus("Placement")   # 26.3 locks it; 1.1 does not
+    lock = joints.unlock(a)
+    assert "ReadOnly" not in a.getPropertyStatus("Placement")
+    lock()
+    assert ("ReadOnly" in a.getPropertyStatus("Placement")) == locked
+    lock = joints.unlock(a)
+    joints.unjoin(joints.joints_of(a)[0])                  # no longer grounded: stays free
+    lock()
+    assert "ReadOnly" not in a.getPropertyStatus("Placement")
 
 
 def test_a_drag_moves_the_nearest_joint_that_can_move(doc):

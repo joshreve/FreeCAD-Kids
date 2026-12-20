@@ -90,8 +90,10 @@ FreeCAD saves a backup of the settings the pack replaces. To go back,
 
 **Edit > Preferences > Kids**:
 
-- **Highest level**: the most a child is offered (Blocks, or Shapes, which
-  includes drawing outlines). Files made at a higher level open at this one;
+- **Highest level**: the most a child is offered (Blocks; Shapes, which
+  includes drawing outlines; or Build, which adds joining shapes so they
+  turn and slide). Files made at a higher level open at this one, and the
+  lessons above it are not offered;
   the files themselves are not changed. Use it to keep a child or a class on
   one level.
 - **Open kids files in kids mode**: a file made in kids mode switches

@@ -30,6 +30,8 @@ class Step:
     level: int = 1
     #: Text instead at level 1, where the shelf has Blocks alone.
     text_blocks: str = ""
+    #: Text instead when the picker offers Build (level 4).
+    text_build: str = ""
 
 
 STEPS = (
@@ -45,7 +47,10 @@ STEPS = (
     Step("Ways to build",
          "Blocks or Shapes: pick how you want to build. With Shapes you can "
          "also draw your own outline and lift it up.",
-         PICKER, level=2),
+         PICKER, level=2,
+         text_build="Blocks, Shapes or Build: pick how you want to build. With Shapes you "
+                    "can draw your own outline and lift it up. With Build, shapes join "
+                    "together and move."),
     Step("Change a shape",
          "Click a shape to choose it. A bar appears next to it: Move, Resize, "
          "Colour, Hole and more.",
@@ -56,6 +61,10 @@ STEPS = (
          "Choose two shapes and Group them to join them. Make one a Hole first "
          "and grouping cuts it out of the other.",
          TOOLBAR, level=2),
+    Step("Make it move",
+         "Choose a shape and click Join, then pick Stick, Hinge, Slide or Ball. Click "
+         "a side of it, then the side it goes on. Drag a hinged part to turn it.",
+         VIEW, level=4),
     Step("Made a mistake?",
          "Press Ctrl+Z to undo it. Press it again to undo more."),
     Step("For grown-ups",
@@ -65,13 +74,20 @@ STEPS = (
 )
 
 
-def steps_for(level, picker_shown=True):
-    """The steps to show at a level, with that level's words."""
+def steps_for(level, picker_shown=True, offered=None):
+    """The steps to show at a level, with that level's words. ``offered`` is
+    the levels on the picker (all that ship when None)."""
+    from freecad.kids import doc as kdoc
+    build = kdoc.TOP_LEVEL in (kdoc.picker_levels() if offered is None else offered)
     chosen = []
     for step in STEPS:
         if step.level > level or (step.target == PICKER and not picker_shown):
             continue
-        text = step.text_blocks if level == 1 and step.text_blocks else step.text
+        text = step.text
+        if level == 1 and step.text_blocks:
+            text = step.text_blocks
+        elif build and step.text_build:
+            text = step.text_build
         chosen.append(Step(step.title, text, step.target, step.level))
     return chosen
 
@@ -279,13 +295,15 @@ def show(level=None):
     global _card
     import FreeCADGui
 
-    from freecad.kids import shelf
+    from freecad.kids import doc as kdoc
+    from freecad.kids import modes, shelf
     close()
     if level is None:
         level = shelf.current_level()
     picker = shelf._shelf is not None and shelf._shelf.picker.isVisible()
     card_class = _make_card()
-    _card = card_class(FreeCADGui.getMainWindow(), steps_for(level, picker), _closed)
+    steps = steps_for(level, picker, kdoc.picker_levels(modes.ceiling()))
+    _card = card_class(FreeCADGui.getMainWindow(), steps, _closed)
     _card.go(0)
     return _card
 

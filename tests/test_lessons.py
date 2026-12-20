@@ -4,7 +4,7 @@ import os
 import FreeCAD
 import pytest
 
-from freecad.kids import bbox, blocks, lessons, tiers
+from freecad.kids import bbox, blocks, joints, lessons, tiers
 from freecad.kids import doc as kdoc
 
 
@@ -49,6 +49,55 @@ def test_the_house_roof_sits_on_the_house_and_covers_it(doc):
     assert r.ZMin == pytest.approx(h.ZMax, abs=1e-6)
     assert (r.XLength, r.YLength) == pytest.approx((h.XLength, h.YLength), abs=1e-6)
     assert (r.Center.x, r.Center.y) == pytest.approx((h.Center.x, h.Center.y), abs=1e-6)
+
+
+def _axle_ends_taken(car):
+    return sorted((round(w.Shape.BoundBox.Center.x), w.Shape.BoundBox.Center.y > 15)
+                  for w in joints.cluster(car) if w != car)
+
+
+def test_the_car_has_one_wheel_hinged_on_and_three_to_join(doc):
+    car, wheels = lessons.build_car(doc, 4)
+    assert [joints.kind_of(j) for j in joints.joints_of(car)] == [joints.HINGE]
+    assert joints.is_joined(wheels[0]) and not any(joints.is_joined(w) for w in wheels[1:])
+    assert joints.ground_of(car) is not None             # the car stays put; wheels turn
+    middle = wheels[0].Shape.BoundBox.Center
+    assert (middle.x, middle.z) == pytest.approx((12, 8), abs=1e-6)
+    assert bbox.tight(wheels[0].Shape).ZMin == pytest.approx(0, abs=0.3)   # on the floor
+    m = joints.Motion(joints.drive(wheels[0]))
+    origin, axis = m.drive.axis()
+    assert abs(axis.y) == pytest.approx(1.0)             # round its axle
+    assert m.turn(45)
+    assert wheels[0].Shape.BoundBox.Center.isEqual(middle, 1e-4)
+
+
+def test_every_car_wheel_goes_on_its_own_axle_end(doc):
+    # What the lesson asks: a wheel's flat top onto an axle end, as a hinge.
+    car, wheels = lessons.build_car(doc, 4)
+    for wheel, (x, side) in zip(wheels[1:], ((12, 1), (48, -1), (48, 1)), strict=True):
+        joints.join(car, lessons.axle_end(car, x, side), wheel, lessons.flat_top(wheel),
+                    joints.HINGE)
+    doc.recompute()
+    assert _axle_ends_taken(car) == [(12, False), (12, True), (48, False), (48, True)]
+    for wheel in wheels:
+        c = wheel.Shape.BoundBox.Center
+        assert c.z == pytest.approx(8, abs=1e-4) and wheel.Shape.isValid()
+        assert joints.drive(wheel).kind == joints.HINGE
+    assert all(o.isValid() for o in doc.Objects)
+
+
+def test_a_lesson_shows_its_shapes_and_joints_not_the_parts_inside(doc):
+    lessons.build(doc, "car")
+    shown = {o.Label for o in lessons.to_show(doc)}
+    assert {"Car", "Wheel 1", "Wheel 2", "Wheel 3", "Wheel 4", "Assembly", "Joints"} <= shown
+    assert not shown & {"Body", "Axle", "Tyre", "Notch", "X-axis", "XY-plane"}
+    assert any(joints.is_ground(o) for o in lessons.to_show(doc))
+
+
+def test_no_lesson_is_offered_above_the_ceiling():
+    assert lessons.offered() == list(lessons.LESSONS)
+    assert "car" not in [lesson.key for lesson in lessons.offered(3)]
+    assert [lesson.key for lesson in lessons.offered(1)] == ["tower"]
 
 
 def test_steps_are_short_and_name_real_buttons():
