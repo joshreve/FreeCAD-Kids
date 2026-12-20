@@ -7,8 +7,8 @@
     file it writes is an ordinary FreeCAD document built from standard objects -
     so the same file opens in either interface with no conversion.
   </description>
-  <version>0.1.0</version>
-  <date>2026-12-18</date>
+  <version>0.2.0</version>
+  <date>2026-12-19</date>
   <maintainer email="j.a.shreve@gmail.com">Shreve</maintainer>
   <license file="LICENSE">LGPL-2.1-or-later</license>
   <url type="repository" branch="main">https://github.com/joshreve/FreeCAD-Kids</url>
@@ -30,7 +30,7 @@
       <name>Kids</name>
       <type>Behavior</type>
       <description>Set FreeCAD up for a child: start in kids mode, millimetres, TinkerCAD-style mouse navigation, autosave every 5 minutes, and no log window popping up on warnings or errors.</description>
-      <version>0.1.0</version>
+      <version>0.2.0</version>
       <tag>kids</tag>
       <tag>education</tag>
     </preferencepack>

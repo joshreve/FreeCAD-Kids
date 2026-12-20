@@ -12,7 +12,7 @@ META_LEVEL = "KidsLevel"
 META_MODE = "KidsMode"
 META_VERSION = "KidsAppVersion"
 
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.2.0"
 
 #: level -> (mode name, target workbench it graduates into)
 LEVELS = {

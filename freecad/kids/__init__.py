@@ -7,4 +7,4 @@ opens in either interface with no conversion step.
 This module is imported on the App side and must not import any GUI module.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
