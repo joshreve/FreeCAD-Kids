@@ -18,7 +18,7 @@ PREFS = "User parameter:BaseApp/Preferences/Mod/Kids"
 _BED_KEYS = ("BedWidth", "BedDepth", "BedHeight")
 
 THREE_MF = "3D print file, one part per colour (*.3mf)"
-STL = "STL, one piece (*.stl)"
+STL = "STL, one colour (*.stl)"
 
 
 def bed():
@@ -44,7 +44,7 @@ def export(doc, path, scale=1.0):
     size = bed()
     if path.lower().endswith(".stl"):
         printing.write_stl(path, objects, size, scale)
-        return ["one piece"]
+        return ["one colour"]
     parts = printing.parts(objects, colours.current, size, scale)
     printing.write_3mf(path, parts, printing.default_name(doc))
     return [p.name for p in parts]
@@ -59,7 +59,8 @@ def print_model():
         _say(window, printing.NOTHING)
         return None
     size = bed()
-    scale = printing.fit_scale([o.Shape for o in objects], size)
+    scale = printing.fit_scale(printing.arranged(objects, size), size)
+    count = printing.apart(objects, size)
     if scale < 1.0:
         box = QtWidgets.QMessageBox(window)
         box.setWindowTitle("Print")
@@ -86,8 +87,10 @@ def print_model():
     what = ("in %d colours: %s" % (len(names), ", ".join(names)) if len(names) > 1
             else "as " + names[0])
     smaller = "" if scale >= 1.0 else " It is %d%% of its size, to fit." % round(scale * 100)
-    _say(window, "Saved %s, %s.%s Open it in your printer's app (the slicer) to print it."
-         % (os.path.basename(path), what, smaller))
+    apart = ("" if count < 2 else
+             " It prints in %d pieces, laid out apart: put them together after." % count)
+    _say(window, "Saved %s, %s.%s%s Open it in your printer's app (the slicer) to print it."
+         % (os.path.basename(path), what, smaller, apart))
     return path
 
 

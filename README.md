@@ -81,8 +81,9 @@ round or along with the solver live. Every shape can be moved, resized,
 coloured, made a hole, grouped, duplicated, aligned, mirrored and dropped to
 the floor; a joined toy moves, drops and lines up as one. Files open in the
 right mode, and the interchangeability contract is implemented and under
-test. Print makes a joined toy as it stands, in one piece; laying its moving
-parts out apart on the bed is planned.
+test. Print lays a joined toy out apart on the bed, one piece per part that
+moves (stuck parts stay together, a piece standing on its rim is laid on its
+side), to put together after printing.
 
 ## Development
 

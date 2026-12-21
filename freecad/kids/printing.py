@@ -8,6 +8,14 @@ The print is centred on the bed and stood on it (its lowest point at z = 0).
 If it is bigger than the bed, ``fit_scale`` says how much smaller it must be
 to fit; the document itself never changes.
 
+A joined toy (level 4) prints **apart**, as the pieces that move against each
+other (``pieces``, ``arranged``): shapes stuck together (Stick) or touching
+are one piece, but two parts of one toy never fuse just by touching (a wheel
+on its axle). Each piece stands on the bed, a piece with no flat bottom laid
+on its biggest flat face, in rows ``GAP`` apart. Shapes not joined to
+anything stay as they are, one piece, so a model with no joints prints as
+it stands.
+
 Two formats:
 
 - **3MF, one part per colour.** The colour you paint is the colour that
@@ -24,6 +32,7 @@ GUI-free: colours come in as a function (they live in the view), so this
 runs headless in tests.
 """
 import contextlib
+import math
 import os
 import zipfile
 from dataclasses import dataclass
@@ -31,7 +40,7 @@ from xml.sax.saxutils import quoteattr
 
 import FreeCAD
 
-from freecad.kids import colours, reference, roles, tiers
+from freecad.kids import colours, joints, reference, roles, tiers
 
 #: A common bed (Prusa MK4, Bambu A1/P1, Ender 3 class), in mm: width, depth, height.
 DEFAULT_BED = (220.0, 220.0, 250.0)
@@ -40,6 +49,11 @@ DEFLECTION = 0.05
 ANGLE = 0.3   # radians
 
 NOTHING = "There is nothing to print yet. Put a shape down first."
+
+#: Room between pieces laid out apart, mm (scaled with the print).
+GAP = 5.0
+#: Shapes this close (mm) touch, and print as one piece.
+TOUCH = 0.01
 
 
 @dataclass
@@ -62,6 +76,134 @@ def printable(doc):
             continue
         out.append(obj)
     return out
+
+
+# -- pieces --------------------------------------------------------------------
+
+def _touch(a, b):
+    box = a.Shape.BoundBox
+    box.enlarge(TOUCH)
+    if not box.intersect(b.Shape.BoundBox):
+        return False
+    try:
+        return a.Shape.distToShape(b.Shape)[0] <= TOUCH
+    except Exception:
+        return False
+
+
+def pieces(objects):
+    """The objects as pieces that print apart: lists, in document order.
+
+    Shapes stuck (a Stick joint) or touching are one piece, except two parts
+    of one toy, which only a Stick joint holds together: a hinged wheel
+    touches its axle but turns on it. Shapes in no piece with a joined part
+    stay together as one piece, as they stand.
+    """
+    index = {o.Name: i for i, o in enumerate(objects)}
+    root = list(range(len(objects)))
+
+    def find(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+
+    def union(i, k):
+        root[find(i)] = find(k)
+
+    toy = {}
+    for o in objects:
+        if joints.is_joined(o):
+            toy[o.Name] = min(p.Name for p in joints.cluster(o))
+    if not toy:
+        return [list(objects)] if objects else []
+    for j in joints.joints(objects[0].Document):
+        a, b = joints.parts_of(j)
+        if (j.JointType == "Fixed" and not getattr(j, "Suppressed", False)
+                and a is not None and b is not None and a.Name in index and b.Name in index):
+            union(index[a.Name], index[b.Name])
+    for i, a in enumerate(objects):
+        for k in range(i + 1, len(objects)):
+            b = objects[k]
+            if a.Name in toy and toy.get(b.Name) == toy[a.Name]:
+                continue                      # one toy: only Stick holds it
+            if _touch(a, b):
+                union(i, k)
+    groups = {}
+    for i in range(len(objects)):
+        groups.setdefault(find(i), []).append(objects[i])
+    loose = [g for g in groups.values() if not any(o.Name in toy for o in g)]
+    out = [g for g in groups.values() if any(o.Name in toy for o in g)]
+    if loose:
+        out.append(sorted((o for g in loose for o in g), key=lambda o: index[o.Name]))
+    return sorted(out, key=lambda g: min(index[o.Name] for o in g))
+
+
+def _outward(face):
+    u, v = face.Surface.parameter(face.CenterOfMass)
+    return face.normalAt(u, v)
+
+
+def _flat_faces(shape):
+    return [f for f in shape.Faces if f.Surface.TypeId == "Part::GeomPlane"]
+
+
+def lay_flat(shape):
+    """The turn that lays a piece on the bed: none if it already stands on a
+    flat face (or has none), else onto its biggest flat face."""
+    flat = _flat_faces(shape)
+    down = FreeCAD.Vector(0, 0, -1)
+    bottom = shape.BoundBox.ZMin
+    for f in flat:
+        if _outward(f).isEqual(down, 1e-6) and abs(f.BoundBox.ZMax - bottom) < 1e-6:
+            return FreeCAD.Rotation()
+    if not flat:
+        return FreeCAD.Rotation()
+    most = max(f.Area for f in flat)
+    big = [f for f in flat if f.Area >= most * 0.99]
+    face = min(big, key=lambda f: _outward(f).z)        # the one facing most down
+    return FreeCAD.Rotation(_outward(face), down)
+
+
+def arranged(objects, bed=DEFAULT_BED):
+    """Each object's shape where it prints, before centring and scaling:
+    a list in the order of ``objects``. One piece stays exactly as it is."""
+    import Part
+    groups = pieces(objects)
+    if len(groups) <= 1:
+        return [o.Shape for o in objects]
+    loose = [g for g in groups if not any(joints.is_joined(o) for o in g)]
+    items = []
+    for g in groups:
+        shapes = [o.Shape.copy() for o in g]
+        if g not in loose:
+            turn = lay_flat(Part.makeCompound(shapes))
+            if not turn.isIdentity():
+                for s in shapes:
+                    s.rotate(FreeCAD.Vector(), turn.Axis, math.degrees(turn.Angle))
+        items.append((g, shapes, Part.makeCompound(shapes).BoundBox))
+    # Rows across the bed, the deepest pieces first.
+    order = sorted(items, key=lambda it: -it[2].YLength)
+    x = y = row = 0.0
+    placed = {}
+    for g, shapes, box in order:
+        if x > 0 and x + box.XLength > bed[0]:
+            x, y, row = 0.0, y + row + GAP, 0.0
+        shift = FreeCAD.Vector(x - box.XMin, y - box.YMin, -box.ZMin)
+        for o, s in zip(g, shapes, strict=True):
+            s.translate(shift)
+            placed[o.Name] = s
+        x += box.XLength + GAP
+        row = max(row, box.YLength)
+    return [placed[o.Name] for o in objects]
+
+
+def apart(objects, bed=DEFAULT_BED):
+    """How many separate things land on the bed when a joined toy prints
+    apart; 0 when nothing is joined (it prints as it stands)."""
+    if len(pieces(objects)) < 2:
+        return 0
+    return len(_fuse([s for p in arranged(objects, bed) for s in p.Solids]).Solids)
 
 
 def _bounds(shapes):
@@ -113,7 +255,7 @@ def parts(objects, colour_of, bed=DEFAULT_BED, scale=1.0):
     """
     if not objects:
         raise ValueError(NOTHING)
-    placed = _on_bed([o.Shape for o in objects], bed, scale)
+    placed = _on_bed(arranged(objects, bed), bed, scale)
     groups = {}
     for obj, shape in zip(objects, placed, strict=True):
         name = colours.name_of(colour_of(obj))
@@ -138,10 +280,10 @@ def mesh_of(shape):
 
 
 def write_stl(path, objects, bed=DEFAULT_BED, scale=1.0):
-    """One fused solid. Returns the path."""
+    """One fused solid (a joined toy: its pieces, apart). Returns the path."""
     if not objects:
         raise ValueError(NOTHING)
-    shape = _fuse([s for p in _on_bed([o.Shape for o in objects], bed, scale) for s in p.Solids])
+    shape = _fuse([s for p in _on_bed(arranged(objects, bed), bed, scale) for s in p.Solids])
     mesh_of(shape).write(path)
     return path
 

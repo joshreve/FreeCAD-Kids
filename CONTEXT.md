@@ -95,7 +95,7 @@ freecad/kids/
 | 1 | Blocks | `Part::MultiFuse` over boxes on a lattice | Part | A3d |
 | 2 | **Shapes** | Part primitives; booleans | Part | A1, A2 |
 | 3 | Draw & Lift | real `Sketcher::SketchObject` + extrusion / revolution | Sketcher | A3a-c |
-| 4 | Build | `Assembly::AssemblyObject` + stock joints | Assembly | A6, shipped in 0.2.0 (but A6e) |
+| 4 | Build | `Assembly::AssemblyObject` + stock joints | Assembly | A6, shipped in 0.2.0 (Print apart after) |
 
 *Since 2026-12-17 (user decision) the picker offers Blocks and Shapes only:
 Draw & Lift is part of Shapes. Files stamped level 3 still open, shown as
@@ -138,7 +138,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **600 passing on both** (2026-12-20). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **605 passing on both** (2026-12-20). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -874,8 +874,7 @@ one who can't would not use FreeCAD's joints well anyway.
   Resize, Hole, Group/Ungroup, Duplicate, Mirror, Align, Drop, delete: keep
   or drop joints soundly.
 - **A6e — Print apart.** Each rigid piece (stuck parts together) laid out
-  flat on the bed, colours kept. *(User 2026-12-19: last, after 0.2.0; a
-  competent grown-up can export a multi-part toy meanwhile.)*
+  flat on the bed, colours kept. *(Done 2026-12-20; see below.)*
 - **A6f — lesson (a car with turning wheels), tour, docs, release 0.2.0.**
   *(Done 2026-12-19; see below.)*
 
@@ -1043,6 +1042,24 @@ hinge or slide keeps how far it had turned or slid (`_where` before, then
 undo and redo bring both back. GUI probe, both versions: Words ABC -> HELLO
 (one "Change letters" step), size handle dragged 10 -> 20 mm, the box stays
 on the first letter, hinge at 0, nothing invalid.
+
+**A6e done (2026-12-20): Print apart.** `printing.pieces(objects)`: shapes
+joined by Stick, or touching, are one piece, but two parts of one toy (same
+`joints.cluster`) never join by touching (a wheel touches its axle and turns
+on it); every piece with no joined part is gathered into one piece kept as it
+stands, so a model with no joints is one piece and prints exactly as before.
+`arranged(objects, bed)` gives each object's shape where it prints: a joined
+piece with no flat face at its bottom is turned onto its biggest flat face
+(`lay_flat`; ties within 1%: the one facing most down), each piece stands at
+z = 0, in rows across the bed width (deepest first, `GAP` 5 mm); `parts`,
+`write_stl` and the fit check use it (the scale fits the layout, gaps
+included). `apart(objects)` counts the solids that land on the bed (0 with no
+joints); the saved message says "It prints in N pieces, laid out apart: put
+them together after." The STL filter now reads "STL, one colour". The car
+lesson prints as the car (body and axles), Wheel 1 laid on its side and the
+three loose wheels as they stand: 5 pieces in a row. Not done: no pegs or
+clearance are added; a hinge printed apart is two pieces a grown-up joins.
+GUI probe (both versions): Print on the car lesson saves 3MF and STL.
 
 **A6f done (2026-12-19).** The **Car with wheels** lesson (level 4, `car.svg`):
 `lessons.build_car` makes, through the kids API, a box grouped with two axles

@@ -111,7 +111,8 @@ A kids model is an ordinary FreeCAD file (`.FCStd`). It opens in stock FreeCAD
 on a computer without Kids installed, and is fully editable there. A lesson
 is copied to `Documents\FreeCAD Kids` when a child starts it, so the original
 stays as it was. **Print** writes a 3MF with a
-part per colour for PrusaSlicer or OrcaSlicer, or an STL.
+part per colour for PrusaSlicer or OrcaSlicer, or an STL. A toy with moving
+parts (level 4) prints in pieces laid out apart, to put together after.
 
 ## If the interface gets stuck
 

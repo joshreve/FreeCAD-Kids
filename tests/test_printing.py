@@ -127,3 +127,90 @@ def test_file_names_come_from_the_document(doc):
     assert printing.default_name(doc) == "Rocket v2"
     doc.Label = "Unnamed"
     assert printing.default_name(doc) == "my model"
+
+
+# --- a joined toy prints apart (level 4) ------------------------------------
+
+def _pieces_apart(shapes_by_piece):
+    """Every piece stands on the bed and no two pieces' boxes overlap."""
+    import Part
+    boxes = [Part.makeCompound(s).BoundBox for s in shapes_by_piece]
+    for i, a in enumerate(boxes):
+        assert a.ZMin == pytest.approx(0, abs=1e-6)
+        for b in boxes[i + 1:]:
+            assert a.XMax <= b.XMin + 1e-6 or b.XMax <= a.XMin + 1e-6 \
+                or a.YMax <= b.YMin + 1e-6 or b.YMax <= a.YMin + 1e-6
+
+
+def _by_piece(objects, shapes):
+    where = {o.Name: s for o, s in zip(objects, shapes, strict=True)}
+    return [[where[o.Name] for o in p] for p in printing.pieces(objects)]
+
+
+def test_a_model_with_no_joints_is_one_piece_as_it_stands(doc):
+    a, b = _box(doc, 0), _box(doc, 60)
+    objects = printing.printable(doc)
+    assert printing.pieces(objects) == [[a, b]]
+    assert printing.apart(objects) == 0
+    assert all(s.isEqual(o.Shape) for s, o in zip(printing.arranged(objects), (a, b), strict=True))
+
+
+def test_the_car_prints_its_body_its_joined_wheel_and_the_loose_wheels_apart(doc):
+    from freecad.kids import lessons
+    car, wheels = lessons.build_car(doc, 4)
+    objects = printing.printable(doc)
+    names = [[o.Label for o in p] for p in printing.pieces(objects)]
+    assert ["Car"] in names and ["Wheel 1"] in names
+    assert ["Wheel 2", "Wheel 3", "Wheel 4"] in names         # loose: as they stand
+    shapes = printing.arranged(objects)
+    _pieces_apart(_by_piece(objects, shapes))
+    wheel = shapes[objects.index(wheels[0])]
+    assert wheel.BoundBox.ZLength == pytest.approx(6, abs=1e-6)   # laid on its side
+    assert wheels[0].Shape.BoundBox.ZLength > 15                          # model untouched
+
+
+def test_stuck_shapes_stay_one_piece_and_a_hinged_one_comes_apart(doc):
+    from freecad.kids import joints
+    base, lid, door = _box(doc, 0), _box(doc, 60, 10), _box(doc, 120, 10)
+
+    def face(obj, z):
+        return next("Face%d" % i for i, f in enumerate(obj.Shape.Faces, 1)
+                    if f.normalAt(0, 0).isEqual(FreeCAD.Vector(0, 0, z), 1e-6))
+    joints.join(base, face(base, 1), lid, face(lid, -1), joints.STICK)
+    joints.join(lid, face(lid, 1), door, face(door, -1), joints.HINGE)
+    doc.recompute()
+    objects = printing.printable(doc)
+    assert sorted(sorted(o.Name for o in p) for p in printing.pieces(objects)) == \
+        sorted([sorted([base.Name, lid.Name]), [door.Name]])
+    _pieces_apart(_by_piece(objects, printing.arranged(objects)))
+
+
+def test_a_loose_shape_touching_a_toy_prints_with_the_part_it_touches(doc):
+    from freecad.kids import joints
+    base, door = _box(doc, 0), _box(doc, 60, 10)
+    knob = _box(doc, 200, 4)
+
+    def face(obj, z):
+        return next("Face%d" % i for i, f in enumerate(obj.Shape.Faces, 1)
+                    if f.normalAt(0, 0).isEqual(FreeCAD.Vector(0, 0, z), 1e-6))
+    joints.join(base, face(base, 1), door, face(door, -1), joints.HINGE)
+    knob.Placement.Base = door.Shape.BoundBox.Center + FreeCAD.Vector(-2, -2, 5)
+    doc.recompute()
+    objects = printing.printable(doc)
+    groups = sorted(sorted(o.Name for o in p) for p in printing.pieces(objects))
+    assert groups == sorted([[base.Name], sorted([door.Name, knob.Name])])
+
+
+def test_pieces_apart_print_in_both_formats(doc, tmp_path):
+    from freecad.kids import lessons
+    lessons.build_car(doc, 4)
+    objects = printing.printable(doc)
+    parts = printing.parts(objects, lambda o: RED)
+    assert len(parts) == 1 and parts[0].shape.BoundBox.ZMin == pytest.approx(0, abs=1e-6)
+    assert len(parts[0].shape.Solids) == 5                      # car and four wheels
+    path = printing.write_stl(str(tmp_path / "car.stl"), objects)
+    import Mesh
+    assert Mesh.Mesh(path).CountPoints > 0
+    scale = printing.fit_scale(printing.arranged(objects))
+    assert 0 < scale <= 1.0
+    assert printing.apart(objects) == 5                          # what lands on the bed
