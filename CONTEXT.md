@@ -138,7 +138,7 @@ when a child can use it.
 ## Tests
 
 `.venv-263/Scripts/python -m pytest tests -q` (26.3, primary) and
-`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **605 passing on both** (2026-12-20). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
+`.venv/Scripts/python -m pytest tests -q` (1.1.1) — **625 passing on both** (2026-12-20). CI also runs them on Linux against conda-forge's FreeCAD (see Release). The two
 interchangeability suites are the contract; they were written before the feature
 code and must stay green.
 
@@ -202,7 +202,8 @@ Known follow-ups: ~~the Python console and Report view stay visible in kids
 mode~~ hidden since A3 (2026-12-15), through the same record and restore as
 the tree; verified: PartDesign -> Kids -> PartDesign exact, exit-in-kids ->
 restart exact, on the scratch profile and a fresh one. Placement always lands on the
-ground, even when the click hits an existing shape (drop-to-plane, still open).
+ground, even when the click hits an existing shape (drop-to-plane; done
+2026-12-20, see "Put down on a shape" below).
 
 ### A2: direct manipulation, first cut built
 
@@ -1060,6 +1061,23 @@ lesson prints as the car (body and axles), Wheel 1 laid on its side and the
 three loose wheels as they stand: 5 pieces in a row. Not done: no pegs or
 clearance are added; a hinge printed apart is two pieces a grown-up joins.
 GUI probe (both versions): Print on the car lesson saves 3MF and STL.
+
+**Put down on a shape (2026-12-20, after 0.2.0).** A shelf shape clicked
+onto a shape stands on it instead of on the floor under it. `shelf.shape_hit`
+asks the view (`getObjectInfo`) for the point clicked on a solid (a shape in
+a joined toy is resolved from the assembly through its SubName), else the
+ground as before. `placement.create(..., at=(x, y, z))` ->
+`rest_on(obj, at, solids_around(doc, obj))`: centred on (x, y), snapped as
+before, its lowest point at z; if it then shares space (> `OVERLAP`) with
+any visible solid (holes don't count), it is raised just clear: a binary
+search between the clicked height and the top of what it overlaps, to
+`SETTLE` (1e-3 mm). So a side clicked puts it on top, a box on a ball settles
+where its corners touch, a taller shape under its footprint lifts it over.
+Not snapped in z. The armed hint says "on the ground or on a shape". GUI
+probe, both versions: a cylinder clicked on a box top stands at z 20 (one
+"Add Cylinder" step), on the floor at 0, a ball clicked on the box's side
+rises over the cylinder to 40, a box clicked on the car lesson's car stands
+on it (z 19); nothing invalid.
 
 **A6f done (2026-12-19).** The **Car with wheels** lesson (level 4, `car.svg`):
 `lessons.build_car` makes, through the kids API, a box grouped with two axles

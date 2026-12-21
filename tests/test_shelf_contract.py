@@ -141,3 +141,60 @@ def test_every_shelf_shape_reopens_native_and_parametric_without_the_addon(
         _, _, state, new_volume, valid = re[name]
         assert state == "Up-to-date" and valid == "1"
         assert float(new_volume) > float(volume)
+
+
+# --- clicked onto a shape ------------------------------------------------------
+
+def _overlap(a, b):
+    return a.Shape.common(b.Shape).Volume
+
+
+@pytest.mark.parametrize("shape", LEVEL2, ids=lambda s: s.key)
+def test_a_shape_clicked_onto_a_box_top_stands_on_it(doc, shape):
+    base = placement.create(doc, catalog.BY_KEY["Box"], at=(0, 0))      # 20 mm, centred
+    obj = placement.create(doc, shape, at=(3.2, -1.8, 20.0))
+    box = bbox.tight(obj.Shape)
+    assert box.ZMin == pytest.approx(20.0, abs=2 * placement.SETTLE)
+    assert (box.XMin + box.XMax) / 2 == pytest.approx(3.0, abs=1e-6)
+    assert (box.YMin + box.YMax) / 2 == pytest.approx(-2.0, abs=1e-6)
+    assert _overlap(obj, base) < placement.OVERLAP
+
+
+def test_a_box_on_a_ball_settles_onto_it_without_cutting_in(doc):
+    ball = placement.create(doc, catalog.BY_KEY["Ball"], at=(0, 0))
+    r = ball.Shape.BoundBox.XLength / 2
+    # A point on the ball off its top: the box's corners would cut in there.
+    import math
+    side = r * math.sin(math.radians(30))
+    height = r + r * math.cos(math.radians(30))
+    obj = placement.create(doc, catalog.BY_KEY["Box"], at=(side, 0, height))
+    assert _overlap(obj, ball) < placement.OVERLAP
+    assert obj.Shape.distToShape(ball.Shape)[0] < 2 * placement.SETTLE      # touching
+
+
+def test_a_side_clicked_puts_the_new_shape_on_top(doc):
+    base = placement.create(doc, catalog.BY_KEY["Box"], at=(0, 0))
+    obj = placement.create(doc, catalog.BY_KEY["Box"], at=(10.0, 0, 10.0))   # the +x side
+    assert bbox.tight(obj.Shape).ZMin == pytest.approx(20.0, abs=2 * placement.SETTLE)
+    assert _overlap(obj, base) < placement.OVERLAP
+
+
+def test_a_taller_shape_under_it_lifts_it_clear(doc):
+    placement.create(doc, catalog.BY_KEY["Box"], at=(0, 0))
+    tower = placement.create(doc, catalog.BY_KEY["Box"], at=(15, 0))
+    tower.Height = 40
+    doc.recompute()
+    obj = placement.create(doc, catalog.BY_KEY["Box"], at=(4.0, 0, 20.0))   # half over the tower
+    assert bbox.tight(obj.Shape).ZMin == pytest.approx(40.0, abs=2 * placement.SETTLE)
+
+
+def test_a_hole_does_not_hold_a_shape_up(doc):
+    from freecad.kids import build
+    base = placement.create(doc, catalog.BY_KEY["Box"], at=(0, 0))
+    hole = placement.create(doc, catalog.BY_KEY["Box"], at=(0, 0))
+    hole.Placement.Base.z = 10
+    doc.recompute()
+    build.set_hole([hole], True)
+    obj = placement.create(doc, catalog.BY_KEY["Box"], at=(0, 0, 20.0))
+    assert bbox.tight(obj.Shape).ZMin == pytest.approx(20.0, abs=2 * placement.SETTLE)
+    assert _overlap(obj, base) < placement.OVERLAP

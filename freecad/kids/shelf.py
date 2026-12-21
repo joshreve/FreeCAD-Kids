@@ -30,6 +30,7 @@ its label gains an arrow, and the hint above the tiles says what happens next.
 Accessibility floor: tiles are 96 px logical (well over 44 px at any Windows
 scaling), focusable, and carry an accessible name and a tooltip.
 """
+import contextlib
 import os
 
 import FreeCAD
@@ -47,7 +48,7 @@ COLUMNS = 2
 HINT_IDLE = "Pick a shape."
 HINT_IDLE_BLOCKS = "Click Blocks, then click the floor to put a block down."
 HINT_ARMED = (
-    "Click on the ground to put your {label} down.\n"
+    "Click on the ground or on a shape to put your {label} down.\n"
     "Click the {label} again to put it next to the others. Esc to cancel."
 )
 
@@ -72,8 +73,33 @@ def ground_hit(view, position):
     return None if hit is None else (hit[0], hit[1])
 
 
+def shape_hit(view, position):
+    """(x, y, z) of the point clicked on a solid shape, or None (the floor,
+    the grid, nothing there)."""
+    try:
+        info = view.getObjectInfo(tuple(position))
+    except Exception:
+        return None
+    if not info:
+        return None
+    doc = FreeCAD.ActiveDocument
+    obj = doc.getObject(info.get("Object", "")) if doc is not None else None
+    sub = info.get("SubName") or ""
+    if obj is not None and "." in sub:          # a shape inside a joined toy
+        with contextlib.suppress(Exception):
+            obj = obj.getSubObject(sub[:sub.rindex(".") + 1], retType=1) or obj
+    shape = getattr(obj, "Shape", None)
+    if shape is None or shape.isNull() or not shape.Solids:
+        return None
+    try:
+        return (float(info["x"]), float(info["y"]), float(info["z"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 class _GroundClick:
-    """Listens for one left click (or Esc) in a 3D view, then detaches."""
+    """Listens for one left click (or Esc) in a 3D view, then detaches.
+    A click on a shape gives the point on it, else the spot on the ground."""
 
     def __init__(self, view, on_point, on_cancel):
         self.view, self.on_point, self.on_cancel = view, on_point, on_cancel
@@ -83,7 +109,7 @@ class _GroundClick:
     def _on_mouse(self, info):
         if info.get("State") != "DOWN" or info.get("Button") != "BUTTON1":
             return
-        at = ground_hit(self.view, info["Position"])
+        at = shape_hit(self.view, info["Position"]) or ground_hit(self.view, info["Position"])
         # Never change the document from inside a Coin event callback.
         QtCore.QTimer.singleShot(0, lambda: self.on_point(at))
 

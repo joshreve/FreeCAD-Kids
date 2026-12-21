@@ -2,8 +2,11 @@
 
 "Nothing floats and nothing is lost": a placed shape rests on the ground
 (its lowest point at z = 0), centred on where the child clicked, snapped to the
-grid. With nowhere to click, as from the keyboard or the menu, it goes in the
-next free spot beside what is already there, never inside it.
+grid. Clicked onto a shape, it stands on that shape instead: on the surface
+at the spot clicked, raised clear of anything it would cut into (a side
+clicked puts it on top). With nowhere to click, as from the keyboard or the
+menu, it goes in the next free spot beside what is already there, never
+inside it.
 
 The placement is an ordinary ``Placement``: no constraints, no attachment, no
 hidden state. No FreeCADGui here.
@@ -67,11 +70,73 @@ def rest_on_ground(obj, at, grid=GRID):
     obj.Placement = placement
 
 
+#: Shapes sharing less than this much space (mm^3) only touch.
+OVERLAP = 1e-3
+#: How closely a shape put on another settles onto it (mm).
+SETTLE = 1e-3
+
+
+def _cuts_into(obj, others):
+    """True if obj shares space with any of ``others``."""
+    box = obj.Shape.BoundBox
+    for other in others:
+        if not box.intersect(other.Shape.BoundBox):
+            continue
+        try:
+            if obj.Shape.common(other.Shape).Volume > OVERLAP:
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def _lift(obj, dz):
+    p = obj.Placement
+    p.Base = p.Base + FreeCAD.Vector(0, 0, dz)
+    obj.Placement = p
+
+
+def solids_around(doc, obj):
+    """The visible solids a new shape must not cut into: not itself, not holes
+    (a hole is a ghost until grouped)."""
+    out = []
+    for other in tiers.visible(doc):
+        if other is obj or roles.role_of(other) == roles.HOLE:
+            continue
+        shape = getattr(other, "Shape", None)
+        if shape is not None and not shape.isNull() and shape.Solids:
+            out.append(other)
+    return out
+
+
+def rest_on(obj, at, others, grid=GRID):
+    """Stand obj on a shape: centred on (x, y) of ``at`` (x, y, z), a point on
+    a shape's surface, its lowest point at that z; then, if it cuts into any
+    of ``others``, raised just clear of them."""
+    rest_on_ground(obj, at[:2], grid)
+    _lift(obj, at[2])
+    if not _cuts_into(obj, others):
+        return
+    near = [o for o in others if o.Shape.BoundBox.intersect(obj.Shape.BoundBox)]
+    top = max(o.Shape.BoundBox.ZMax for o in near)
+    low, high = 0.0, top - bbox.tight(obj.Shape).ZMin   # cuts in .. clear of all
+    while high - low > SETTLE:
+        mid = (low + high) / 2
+        _lift(obj, mid)
+        if _cuts_into(obj, near):
+            low = mid
+        else:
+            high = mid
+        _lift(obj, -mid)
+    _lift(obj, high)
+
+
 def create(doc, shape, at=None, grid=GRID, level=None):
     """Add a shelf shape to doc as a native primitive. Returns the new object.
 
-    ``at`` is the (x, y) the child clicked; None means the next free spot.
-    The caller owns the transaction.
+    ``at`` is the (x, y) the child clicked on the ground, or (x, y, z), the
+    point clicked on a shape, to stand it on that shape; None means the next
+    free spot. The caller owns the transaction.
     """
     if shape.text is not None:
         from freecad.kids import letters
@@ -98,7 +163,10 @@ def create(doc, shape, at=None, grid=GRID, level=None):
     if at is None:
         box = bbox.tight(obj.Shape)
         at = free_spot(doc, (box.XLength, box.YLength), exclude=(obj,))
-    rest_on_ground(obj, at, grid)
+    if len(at) == 3:
+        rest_on(obj, at, solids_around(doc, obj), grid)
+    else:
+        rest_on_ground(obj, at, grid)
     doc.recompute()
     return obj
 
